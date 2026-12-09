@@ -1,0 +1,4 @@
+include README.md
+recursive-include octoprint_error_filament/templates *
+recursive-include octoprint_error_filament/translations *
+recursive-include octoprint_error_filament/static *

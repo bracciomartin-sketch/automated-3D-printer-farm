@@ -1,0 +1,84 @@
+<div class="control-group">
+  <label class="control-label">Instance address</label>
+  <div class="controls">
+    <p>
+      <strong data-bind="text: instanceIp"></strong>
+      :
+      <strong data-bind="text: instancePort"></strong>
+    </p>
+    <p class="help-block">Port used when sending events to the receiver (works even when the browser is closed).</p>
+    <input type="number" min="0" step="1" class="input-small" placeholder="0 = auto"
+           data-bind="value: instancePortForEvents">
+    <button class="btn" data-bind="click: useCurrentPort">Use current port</button>
+    <button class="btn" data-bind="click: saveInstancePort">Save</button>
+  </div>
+</div>
+
+<hr>
+
+<div class="control-group">
+  <label class="control-label">Filament extra multiplier (%)</label>
+  <div class="controls">
+    <input type="number" min="0" step="1" class="input-small" data-bind="value: filamentMultiplierPercent">
+    <button class="btn" data-bind="click: saveFilamentMultiplier">Save</button>
+    <p class="help-block">Amount of % to add to the printed object's grams.</p>
+  </div>
+</div>
+
+<hr>
+
+<div class="control-group">
+  <label class="control-label">Filament remaining (g)</label>
+  <div class="controls">
+    <input type="number" min="0" step="1" class="input-small" data-bind="value: filamentRemainingGrams">
+    <button class="btn" data-bind="click: saveFilamentRemaining">Save</button>
+    <p class="help-block">Default is 1000g per instance. On PRINT_DONE it subtracts the job’s computed grams.</p>
+  </div>
+</div>
+
+<hr>
+
+<div class="control-group">
+  <label class="control-label">Receiver base URL</label>
+  <div class="controls">
+    <input type="text" class="input-xxlarge" placeholder="http://<thedata>:8000"
+           data-bind="value: receiverBaseUrl">
+    <button class="btn" data-bind="click: saveReceiverBaseUrl">Save</button>
+    <p class="help-block">Events POST to <code>{receiver}/leoplugin/event</code>.</p>
+  </div>
+</div>
+
+<div class="control-group">
+  <label class="control-label">Receiver API key</label>
+  <div class="controls">
+    <input type="password" class="input-xxlarge" placeholder="localapi key"
+           data-bind="value: receiverApiKey">
+    <button class="btn" data-bind="click: saveReceiverApiKey">Save</button>
+    <p class="help-block">Sent as header <code>X-API-Key</code> to receiver endpoints.</p>
+  </div>
+</div>
+
+<hr>
+
+<div class="control-group">
+  <label class="control-label">Endpoint test</label>
+  <div class="controls">
+    <button class="btn" data-bind="click: triggerStartTest">Start</button>
+    <button class="btn" style="margin-left:5px" data-bind="click: triggerDoneTest">Done</button>
+    <button class="btn" style="margin-left:5px" data-bind="click: triggerErrorTest">Error</button>
+    <button class="btn" style="margin-left:5px" data-bind="click: triggerFailedTest">Failed</button>
+    <button class="btn" style="margin-left:5px" data-bind="click: triggerAiErrorTest">AI error</button>
+    <span style="margin-left:10px">
+      Remaining from API: <strong data-bind="text: filamentRemainingFromApi"></strong>
+    </span>
+    <p class="help-block" data-bind="text: simulateEventStatus"></p>
+  </div>
+</div>
+
+<div class="control-group">
+  <label class="control-label">AI error type</label>
+  <div class="controls">
+    <select class="input-medium"
+            data-bind="options: aiErrorOptions, optionsText: 'label', optionsValue: 'code', value: selectedAiErrorCode"></select>
+  </div>
+</div>

@@ -1,0 +1,63 @@
+<div class="control-group">
+  <label class="control-label">Instance address</label>
+  <div class="controls">
+    <p>
+      <strong data-bind="text: instanceIp"></strong>
+      :
+      <strong data-bind="text: instancePort"></strong>
+    </p>
+  </div>
+</div>
+
+<hr>
+
+<div class="control-group">
+  <label class="control-label">Filament remaining (g)</label>
+  <div class="controls">
+    <input type="number" min="0" step="1" class="input-small" data-bind="value: filamentRemainingGrams">
+    <button class="btn" data-bind="click: saveFilamentRemaining">Save</button>
+    <p class="help-block">Default is 1000g per instance. On PRINT_DONE it subtracts the job’s computed grams.</p>
+  </div>
+</div>
+
+<div class="control-group">
+  <label class="control-label">Density (g/cm³)</label>
+  <div class="controls">
+    <input type="number" min="0" step="0.01" class="input-small" data-bind="value: filamentDensity">
+    <button class="btn" data-bind="click: saveDensity">Save</button>
+    <p class="help-block">Used to convert job filament volume → grams (PLA ~1.24).</p>
+  </div>
+</div>
+
+<div class="control-group">
+  <label class="control-label">Diameter (mm)</label>
+  <div class="controls">
+    <input type="number" min="0" step="0.01" class="input-small" data-bind="value: filamentDiameter">
+    <button class="btn" data-bind="click: saveDiameter">Save</button>
+    <p class="help-block">Fallback if OctoPrint only provides filament length.</p>
+  </div>
+</div>
+
+<hr>
+
+<div class="control-group">
+  <label class="control-label">Receiver base URL</label>
+  <div class="controls">
+    <input type="text" class="input-xxlarge" placeholder="http://<thedata>:8000"
+           data-bind="value: receiverBaseUrl">
+    <button class="btn" data-bind="click: saveReceiverBaseUrl">Save</button>
+    <p class="help-block">Events POST to <code>{receiver}/job</code>.</p>
+  </div>
+</div>
+
+<hr>
+
+<div class="control-group">
+  <label class="control-label">Endpoint test</label>
+  <div class="controls">
+    <button class="btn" data-bind="click: refreshFilamentFromApi">GET /filament</button>
+    <span style="margin-left:10px">
+      Remaining from API: <strong data-bind="text: filamentRemainingFromApi"></strong>
+    </span>
+  </div>
+</div>

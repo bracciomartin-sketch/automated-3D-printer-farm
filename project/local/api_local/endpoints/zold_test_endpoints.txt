@@ -1,0 +1,20 @@
+from __future__ import annotations
+
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from pydantic import BaseModel
+
+from utils.system_objects import Job
+
+router = APIRouter(prefix="/octoprint_hook", tags=["octoprint_hook"])
+
+
+@router.post("/print_started")
+async def print_started(request: Request) -> dict:
+    payload = await request.json()
+    return {"message": "Print started", "payload": payload}
+
+@router.post("/print_done")
+async def print_done(request: Request) -> dict:
+    payload = await request.json()
+    return {"message": "Print done", "payload": payload}
