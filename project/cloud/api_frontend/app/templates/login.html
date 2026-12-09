@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block head %}
+<title>Login</title>
+{% endblock %}
+
+{% block content %}
+{% if verified %}
+  <p style="color: green;">Email verified successfully! You can now login.</p>
+{% endif %}
+{% if error %}
+  <p style="color: red;">{{ error }}</p>
+{% endif %}
+  <h2>Login</h2>
+  <form action="/auth/login" method="post">
+    Email: <input type="email" name="email" required><br>
+    Password: <input type="password" name="password" required><br>
+    <button type="submit">Login</button>
+  </form>
+  <a href="/auth/register">Don't have an account? Register</a>
+{% endblock %}

@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block head %}
+<title>Database Viewer</title>
+<style>
+  .db-viewer-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .db-controls {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px;
+    border: 1px solid #e6e6e6;
+    border-radius: 10px;
+    background: #fafafa;
+  }
+  .db-control {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 260px;
+  }
+  .db-control label {
+    font-weight: 600;
+  }
+  .db-control select {
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid #cfcfcf;
+    background: #fff;
+  }
+  .db-btn {
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1px solid #cfcfcf;
+    background: #fff;
+    cursor: pointer;
+  }
+  .db-btn:hover {
+    background: #f0f0f0;
+  }
+  .db-meta {
+    color: #444;
+    margin: 0;
+  }
+  .db-error {
+    color: #b00020;
+    margin: 0;
+  }
+  .db-table-wrap {
+    overflow-x: auto;
+    border: 1px solid #e6e6e6;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .db-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 820px;
+  }
+  .db-table th,
+  .db-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #ececec;
+    text-align: left;
+    vertical-align: top;
+    word-break: break-word;
+    max-width: 340px;
+    color: #000;
+  }
+  .db-table th {
+    background: #f6f6f6;
+    font-weight: 700;
+    color: #000;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="db-viewer-wrap">
+  <h2>Database Viewer</h2>
+  <p>Select a source and click Search.</p>
+
+  <form class="db-controls" method="get" action="/admin/tools/db-viewer">
+    <div class="db-control">
+      <label for="source">Source</label>
+      <select id="source" name="source">
+        <option value="database" {% if selected_source != "uploads" %}selected{% endif %}>Database table</option>
+        <option value="uploads" {% if selected_source == "uploads" %}selected{% endif %}>Upload folder files</option>
+      </select>
+    </div>
+    <div class="db-control">
+      <label for="table">Table</label>
+      <select id="table" name="table">
+        {% if table_names|length == 0 %}
+          <option value="">No tables found</option>
+        {% else %}
+          {% for table_name in table_names %}
+            <option value="{{ table_name }}" {% if table_name == selected_table %}selected{% endif %}>
+              {{ table_name }}
+            </option>
+          {% endfor %}
+        {% endif %}
+      </select>
+    </div>
+    <button class="db-btn" type="submit">Search</button>
+  </form>
+
+  {% if error_message %}
+    <p class="db-error">{{ error_message }}</p>
+  {% endif %}
+
+  {% if selected_table %}
+    <p class="db-meta">
+      Showing {{ "source" if selected_source == "uploads" else "table" }}: <strong>{{ selected_table }}</strong>
+      {% if rows is not none %}- {{ rows|length }} rows{% endif %}
+    </p>
+
+    <div class="db-table-wrap">
+      <table class="db-table" aria-label="Table data for {{ selected_table }}">
+        <thead>
+          <tr>
+            {% for column in columns %}
+              <th>{{ column }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% if rows|length == 0 %}
+            <tr>
+              <td colspan="{{ columns|length }}">No rows found in this table.</td>
+            </tr>
+          {% else %}
+            {% for row in rows %}
+              <tr>
+                {% for column in columns %}
+                  <td>{{ row[column] }}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

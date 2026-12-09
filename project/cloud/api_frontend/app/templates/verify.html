@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block head %}
+<title>Verify Email</title>
+{% endblock %}
+
+{% block content %}
+  {% if error %}
+    {% if error == "invalid_code" %}
+      <p style="color: red;">Invalid verification code. Please check your email and try again.</p>
+    {% elif error == "code_expired" %}
+      <p style="color: red;">Verification code has expired. Please register again.</p>
+    {% elif error == "user_not_found" %}
+      <p style="color: red;">User not found. Please register first.</p>
+    {% elif error == "missing_fields" %}
+      <p style="color: red;">Please enter both email and verification code.</p>
+    {% else %}
+      <p style="color: red;">{{ error }}</p>
+    {% endif %}
+  {% endif %}
+
+  <h2>Verify Your Email</h2>
+  <p>We've sent a verification code to your email address. Please enter it below:</p>
+  <form action="/auth/verify" method="post">
+    <input type="hidden" name="email" value="{{ email }}">
+    Verification Code: <input type="text" name="code" required maxlength="8" style="text-transform: uppercase;"><br>
+    <button type="submit">Verify Email</button>
+  </form>
+  <a href="/auth/login">Back to Login</a>
+{% endblock %}
+

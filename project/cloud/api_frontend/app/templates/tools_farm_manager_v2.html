@@ -1,0 +1,599 @@
+{% extends "base.html" %}
+
+{% block head %}
+<style>
+
+
+
+  
+  .row{display:flex; gap:10px; flex-wrap:wrap;}
+  .stack{display:flex; flex-direction:column; gap:10px;}
+  .grid{
+    display:grid;
+    grid-template-columns: repeat(3, minmax(280px, 1fr));
+    gap:10px;
+    align-items:start;
+  }
+
+
+
+  .controls label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px;}
+  .controls input[type="text"],
+  .controls input[type="number"],
+  .controls select,
+  .controls input[type="file"]{
+    width:100%; background:#0d1030; color:var(--text); border:1px solid var(--border);
+    border-radius:10px; padding:8px 10px; font-size:13px; margin-bottom:10px;
+  }
+
+  /* Popup Notification Styles */
+  .notification-popup {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    min-width: 300px;
+    max-width: 500px;
+    padding: 16px 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    animation: slideIn 0.3s ease-out;
+    font-size: 14px;
+  }
+
+  .notification-popup.success {
+    background-color: #4caf50;
+    color: white;
+  }
+
+  .notification-popup.error {
+    background-color: #f44336;
+    color: white;
+  }
+
+  .notification-popup.warning {
+    background-color: #ff9800;
+    color: white;
+  }
+
+  .notification-popup .close-btn {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    padding: 0;
+    margin-left: 15px;
+    opacity: 0.8;
+    transition: opacity 0.2s;
+  }
+
+  .notification-popup .close-btn:hover {
+    opacity: 1;
+  }
+
+  @keyframes slideIn {
+    from {
+      transform: translateX(400px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes slideOut {
+    from {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    to {
+      transform: translateX(400px);
+      opacity: 0;
+    }
+  }
+
+  .notification-popup.hiding {
+    animation: slideOut 0.3s ease-out forwards;
+  }
+
+  .error-card {
+    background-color: #ff4444;
+    color: white;
+    margin-bottom: 20px;
+    padding: 15px;
+    border-radius: 10px;
+  }
+
+  .error-card .error-title {
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .error-card .error-row {
+    margin-top: 4px;
+    line-height: 1.35;
+  }
+
+</style>
+<title>Manage Farm</title>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="header">
+    <div>
+      <h1 >Manage Farm</h1>
+
+    </div>
+  </div>
+
+  <!-- Notification Popup Container -->
+  <div id="notificationContainer"></div>
+
+  {% if error %}
+  <div class="card error-card">
+    {% if error is mapping %}
+      <div class="error-title">Error</div>
+      <div class="error-row"><strong>Message:</strong> {{ error.error_message }}</div>
+      <div class="error-row"><strong>Code:</strong> {{ error.error_code }}</div>
+      <div class="error-row"><strong>Trace ID:</strong> {{ error.trace_id }}</div>
+      <div class="error-row"><strong>Time:</strong> {{ error.timestamp }}</div>
+    {% else %}
+      <div class="error-title">Error</div>
+      <div class="error-row">{{ error }}</div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="grid">
+    <div class="stack">
+    <!-- Add LocalAPI -->
+      <div class="card">
+        <h3>Add LocalAPI</h3>
+        <form id="addLocalapiForm" class="controls" action="/admin/tools/farm-manager/add-localapi" method="post">
+          <label for="localapi_name">LocalAPI Name</label>
+          <input type="text" id="localapi_name" name="localapi_name" required>
+
+          <label for="localapi_ip">IP Address</label>
+          <input type="text" id="localapi_ip" name="localapi_ip" required>
+
+          <label for="localapi_port">Port</label>
+          <input type="text" id="localapi_port" name="localapi_port" required>
+
+          <button class="btn block mt-12" type="submit">Add LocalAPI</button>
+        </form>
+      </div>
+
+      <!-- Add Raspberry -->
+      <div class="card">
+        <h3>Add Raspberry</h3>
+        <form id="addRaspberryForm" class="controls" action="/admin/tools/farm-manager/add-raspberry" method="post">
+          <label for="localapi_id_add_raspberry">LocalAPI</label>
+          <select name="localapi_id_add_raspberry" id="localapi_id_add_raspberry" required>
+            {% for localapi in items.localapis %}
+              <option value="{{ localapi.localapi_id }}">
+                {{ localapi.name }} (ID: {{ localapi.localapi_id }})
+              </option>
+            {% endfor %}
+          </select>
+
+          <label for="raspberry_name">Raspberry Name</label>
+          <input type="text" id="raspberry_name" name="raspberry_name" required>
+
+          <label for="raspberry_ip">Raspberry IP Address</label>
+          <input type="text" id="raspberry_ip" name="raspberry_ip" required>
+
+          <button class="btn block mt-12" type="submit">Add Raspberry</button>
+        </form>
+      </div>
+
+      <!-- Add Robot arm -->
+      <div class="card">
+        <h3>Add Robot arm</h3>
+        <form id="addRobotArmForm" class="controls" action="/admin/tools/farm-manager/add-robot-arm" method="post">
+          <label for="localapi_id_add_robot_arm">LocalAPI (no robot arm yet)</label>
+          <select name="localapi_id_add_robot_arm" id="localapi_id_add_robot_arm" required>
+            {% for localapi in items.localapis_without_arm %}
+              <option value="{{ localapi.localapi_id }}">
+                {{ localapi.name }} (ID: {{ localapi.localapi_id }})
+              </option>
+            {% else %}
+              <option value="" disabled selected>All LocalAPIs already have a robot arm</option>
+            {% endfor %}
+          </select>
+          {% if not items.localapis_without_arm %}
+          <small style="color: var(--muted); display: block; margin-bottom: 10px;">
+            Add a LocalAPI or delete an existing robot arm to attach one here.
+          </small>
+          {% endif %}
+
+          <label for="robot_arm_port">Robot arm port</label>
+          <input type="number" id="robot_arm_port" name="robot_arm_port" min="1" max="65535" required>
+
+          <button class="btn block mt-12" type="submit" {% if not items.localapis_without_arm %}disabled{% endif %}>Add Robot arm</button>
+        </form>
+      </div>
+
+      <!-- Add Printer Model -->
+      <div class="card">
+        <h3>Add Printer Model</h3>
+        <form id="addPrinterModelForm" class="controls" action="/admin/tools/farm-manager/add-printer-model" method="post">
+          <label for="printer_model_name">Printer Model Name</label>
+          <input type="text" id="printer_model_name" name="printer_model_name" required>
+
+          <label for="max_x">Max X</label>
+          <input type="text" id="max_x" name="max_x" required>
+
+          <label for="max_y">Max Y</label>
+          <input type="text" id="max_y" name="max_y" required>
+
+          <label for="max_z">Max Z</label>
+          <input type="text" id="max_z" name="max_z" required>
+
+          <label for="max_bed_temperature">Max Bed Temperature</label>
+          <input type="text" id="max_bed_temperature" name="max_bed_temperature" required>
+
+          <label for="max_extuder_temperature">Max Extruder Temperature</label>
+          <input type="text" id="max_extuder_temperature" name="max_extuder_temperature" required>
+
+          <button class="btn block mt-12" type="submit">Add Printer Model</button>
+        </form>
+      </div>
+      <!-- Add Filament -->
+      <div class="card">
+        <h3>Add Filament</h3>
+        <form id="addFilamentForm" class="controls" action="/admin/tools/farm-manager/add-filament" method="post">
+          <label for="filament_name">Filament Name</label>
+          <input type="text" id="filament_name" name="filament_name" required>
+
+          <label for="filament_max_extruder_temp">Max Extruder Temperature</label>
+          <input type="number" id="filament_max_extruder_temp" name="filament_max_extruder_temp" required>
+
+          <label for="filament_max_bed_temp">Max Bed Temperature</label>
+          <input type="number" id="filament_max_bed_temp" name="filament_max_bed_temp" required>
+
+          <button class="btn block mt-12" type="submit">Add Filament</button>
+        </form>
+      </div>
+
+      <!-- Add Filament Color -->
+      <div class="card">
+        <h3>Add Filament Color</h3>
+        <form id="addFilamentColorForm" class="controls" action="/admin/tools/farm-manager/add-filament-color" method="post">
+          <label for="filament_color_name">Color Name</label>
+          <input type="text" id="filament_color_name" name="filament_color_name" required>
+
+          <button class="btn block mt-12" type="submit">Add Filament Color</button>
+        </form>
+      </div>
+    </div>
+  <!-- Add Printer -->
+  <div class="stack">
+    <div class="card" style="grid-column: span 1;">
+      <h3>Add OctoPrint</h3>
+      <form id="addOctoprintForm" class="controls" action="/admin/tools/farm-manager/add-octoprint" method="post">
+
+        <label for="raspberry_id_add_octoprint">Raspberry</label>
+        <select name="raspberry_id_add_octoprint" id="raspberry_id_add_octoprint" required>
+          {% for raspberry in items.raspberrys %}
+            <option value="{{ raspberry.raspberry_id }}">{{ raspberry.name }}</option>
+          {% endfor %}
+        </select>
+
+        <label for="octoprint_name">OctoPrint Name</label>
+        <input type="text" id="octoprint_name" name="octoprint_name" required>
+
+        <label for="octoprint_port">OctoPrint Port</label>
+        <input type="text" id="octoprint_port" name="octoprint_port" required>
+
+        <label for="octoprint_api_key">OctoPrint API Key</label>
+        <input type="text" id="octoprint_api_key" name="octoprint_api_key" required>
+
+        <button class="btn block mt-16" type="submit">Add OctoPrint</button>
+      </form>
+    </div>
+
+    <div class="card" style="grid-column: span 1;">
+      <h3>Add Printer</h3>
+      <form id="addPrinterForm" class="controls" action="/admin/tools/farm-manager/add-printer" method="post">
+        <label for="octoprint_id_add_printer">OctoPrint</label>
+        <select name="octoprint_id_add_printer" id="octoprint_id_add_printer" required>
+          {% for octoprint in items.available_octoprints %}
+            <option value="{{ octoprint.octoprint_id }}">
+              {{ octoprint.name }} (ID: {{ octoprint.octoprint_id }}, {{ octoprint.ip }}:{{ octoprint.port }})
+            </option>
+          {% else %}
+            <option value="" disabled selected>No available OctoPrint (all already linked to a printer)</option>
+          {% endfor %}
+        </select>
+        {% if not items.available_octoprints %}
+          <small style="color: var(--muted); display: block; margin-bottom: 10px;">
+            Add a new OctoPrint first, or delete an existing printer to free one.
+          </small>
+        {% endif %}
+
+        <label for="printer_name">Printer Name</label>
+        <input type="text" id="printer_name" name="printer_name" required>
+
+        <label for="serial_port">Serial Port</label>
+        <select name="serial_port" id="serial_port" required>
+          <option value="/dev/ttyUSB0">/dev/ttyUSB0</option>
+          <option value="/dev/ttyUSB1">/dev/ttyUSB1</option>
+          <option value="/dev/ttyUSB2">/dev/ttyUSB2</option>
+          <option value="/dev/ttyUSB3">/dev/ttyUSB3</option>
+        </select>
+
+        <label for="baudrate">Baudrate</label>
+        <select name="baudrate" id="baudrate" required>
+          <option value="9600">9600</option>
+          <option value="19200">19200</option>
+          <option value="38400">38400</option>
+          <option value="57600">57600</option>
+          <option value="115200">115200</option>
+          <option value="250000">250000</option>
+        </select>
+
+        <h5 class="mt-16">Properties</h5>
+        <label for="printer_model_id">Printer Model</label>
+        <select name="printer_model_id" id="printer_model_id" required>
+          {% for printer_model in items.printer_models %}
+            <option value="{{ printer_model.printer_model_id }}">{{ printer_model.name }}</option>
+          {% endfor %}
+        </select>
+
+        
+        <label for="printer_position">Printer position</label>
+        <input type="text" id="printer_position" name="printer_position" placeholder="Enter position of printer (e.g. A1)" required>
+
+        <button class="btn block mt-16" type="submit">Add Printer</button>
+      </form>
+    </div>
+    <div class="card" style="grid-column: span 1;">
+      <h3>Assign Filament Spool to OctoPrint</h3>
+      <form id="assignFilamentForm" class="controls" action="/admin/tools/farm-manager/add_printer_filament" method="post">
+        <label for="octoprint_id_add_filament">OctoPrint</label>
+        <select name="octoprint_id_add_filament" id="octoprint_id_add_filament" required>
+          {% for octoprint in items.octoprints_without_spool %}
+            <option value="{{ octoprint.octoprint_id }}">
+              {{ octoprint.name }} 
+            </option>
+          {% endfor %}
+        </select>
+        {% if not items.octoprints_without_spool %}
+          <small style="color: var(--muted); display: block; margin-bottom: 10px;">
+            All OctoPrints already have a filament spool assigned.
+          </small>
+        {% endif %}
+
+        <label for="filament_type_id">Filament Type</label>
+        <select name="filament_type_id" id="filament_type_id" required>
+          {% for filament in items.filaments %}
+            <option value="{{ filament.filament_type_id }}">{{ filament.name }}</option>
+          {% endfor %}
+        </select>
+
+        <label for="filament_color">Filament color</label>
+        <select name="filament_color" id="filament_color" required>
+          {% for filament_color in items.filament_colors %}
+            <option value="{{ filament_color.filament_color_id }}">{{ filament_color.name }}</option>
+          {% endfor %}
+        </select>
+
+        <label for="filament_grams_remaining">Filament grams remaining</label>
+        <input type="number" id="filament_grams_remaining" name="filament_grams_remaining" min="0" step="1" placeholder="e.g. 1235" required>
+
+        <label style="display:flex; align-items:center; gap:8px; margin-top:4px; margin-bottom:12px;">
+          <input type="checkbox" id="use_filament_plugin" name="use_filament_plugin" value="1">
+          Filament plugin
+        </label>
+
+        <button class="btn block mt-16" type="submit">Assign Filament</button>
+      </form>
+    </div>
+  </div>
+
+    <!-- Delete stack -->
+    <div class="stack">
+      
+      <div class="card">
+        <h3>Delete LocalAPI</h3>
+        <form class="controls" action="/admin/tools/farm-manager/delete-localapi" method="post" enctype="multipart/form-data" onsubmit="return confirmDeleteLocalapi(event)">
+          <label for="delete_localapi_id">Choose a LocalAPI</label>
+          <select name="delete_localapi_id" id="delete_localapi_id" required>
+            {% for localapi in items.localapis %}
+              <option value="{{ localapi.localapi_id }}">
+                Name: {{ localapi.name }} | ID: {{ localapi.localapi_id }} | IP: {{ localapi.ip }} | PORT: {{ localapi.port }}
+              </option>
+            {% endfor %}
+          </select>
+
+          <button class="btn err block mt-12" type="submit">Delete</button>
+        </form>
+      </div>
+
+      <!-- Delete Printer -->
+      <div class="card">
+        <h3>Delete Printer</h3>
+        <form class="controls" action="/admin/tools/farm-manager/delete-printer" method="post">
+          <label for="delete_printer_id">Choose a Printer</label>
+          <select name="delete_printer_id" id="delete_printer_id" required>
+            {% for printer in items.printers %}
+             <option value='{{printer.printer_id}}'>
+               Name: {{printer.name}} | Printer ID: {{ printer.printer_id }} | Serial: {{ printer.serial_port }}
+            </option>
+            {% endfor %}
+          </select>
+
+          <button class="btn err block mt-12" type="submit">Delete</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Delete OctoPrint</h3>
+        <form class="controls" action="/admin/tools/farm-manager/delete-octoprint" method="post">
+          <label for="delete_octoprint_id">Choose an OctoPrint</label>
+          <select name="delete_octoprint_id" id="delete_octoprint_id" required>
+            {% for octoprint in items.octoprints %}
+             <option value='{{octoprint.octoprint_id}}'>
+               Name: {{octoprint.name}} | Printer: {{ octoprint.printer.name }} | {{ octoprint.ip }}:{{ octoprint.port }}
+            </option>
+            {% endfor %}
+          </select>
+
+          <button class="btn err block mt-12" type="submit">Delete</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Delete Filament Spool</h3>
+        <form class="controls" action="/admin/tools/farm-manager/delete_printer_filament" method="post">
+          <label for="delete_filament_spool_id">Choose a spool</label>
+          <select name="delete_filament_spool_id" id="delete_filament_spool_id" required>
+            {% for spool in items.filament_spools %}
+              <option value="{{ spool.spool_id }}">
+                Octoprint: {{ spool.octoprint.name }} | ID: {{ spool.spool_id }} | Type: {{ spool.type_name }} | Color: {{ spool.color_name }}
+              </option>
+            {% endfor %}
+          </select>
+          <button class="btn err block mt-12" type="submit">Delete Spool</button>
+        </form>
+      </div>
+
+      <!-- Delete Raspberry -->
+      <div class="card">
+        <h3>Delete Raspberry</h3>
+        <form class="controls" action="/admin/tools/farm-manager/delete-raspberry" method="post" enctype="multipart/form-data" onsubmit="return confirmDeleteRaspberry(event)">
+          <label for="delete_raspberry_id">Choose a Raspberry</label>
+          <select name="delete_raspberry_id" id="delete_raspberry_id" required>
+            {% for raspberry in items.raspberrys %}
+              <option value="{{ raspberry.raspberry_id }}">
+                Name: {{ raspberry.name }} | ID: {{ raspberry.raspberry_id }}
+              </option>
+            {% endfor %}
+          </select>
+
+          <button class="btn err block mt-12" type="submit">Delete</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Delete Robot arm</h3>
+        <form class="controls" action="/admin/tools/farm-manager/delete-robot-arm" method="post">
+          <label for="delete_robot_arm_id">Choose a robot arm</label>
+          <select name="delete_robot_arm_id" id="delete_robot_arm_id" required>
+            {% for arm in items.robot_arms %}
+              <option value="{{ arm.arm_id }}">
+                Arm ID: {{ arm.arm_id }} | {{ arm.localapi_name }} (LocalAPI {{ arm.localapi_id }}) | port {{ arm.port }} | {{ arm.status }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if not items.robot_arms %}
+          <small style="color: var(--muted); display: block; margin-bottom: 10px;">
+            No robot arms configured.
+          </small>
+          {% endif %}
+          <button class="btn err block mt-12" type="submit" {% if not items.robot_arms %}disabled{% endif %}>Delete</button>
+        </form>
+      </div>
+
+
+    </div>
+
+
+    
+    
+    
+    
+    
+    
+    
+  </div>
+</div>
+
+<script>
+  // Notification Popup System
+  function showNotification(message, type) {
+    const container = document.getElementById('notificationContainer');
+    const popup = document.createElement('div');
+    popup.className = `notification-popup ${type}`;
+    
+    const messageSpan = document.createElement('span');
+    messageSpan.textContent = message;
+    
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'close-btn';
+    closeBtn.innerHTML = '×';
+    closeBtn.onclick = () => hideNotification(popup);
+    
+    popup.appendChild(messageSpan);
+    popup.appendChild(closeBtn);
+    container.appendChild(popup);
+    
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+      hideNotification(popup);
+    }, 5000);
+  }
+
+  function hideNotification(popup) {
+    popup.classList.add('hiding');
+    setTimeout(() => {
+      if (popup.parentNode) {
+        popup.parentNode.removeChild(popup);
+      }
+    }, 300);
+  }
+
+  // Check URL parameters for success/error messages
+  window.addEventListener('DOMContentLoaded', function() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const success = urlParams.get('success');
+    const warning = urlParams.get('warning');
+    const error = urlParams.get('error');
+    
+    if (success) {
+      const successMessage = decodeURIComponent(success);
+      showNotification(successMessage, 'success');
+      // Clean URL
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, document.title, newUrl);
+    }
+
+    if (warning) {
+      const warningMessage = decodeURIComponent(warning);
+      showNotification(warningMessage, 'warning');
+      // Clean URL
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, document.title, newUrl);
+    }
+    
+    if (error) {
+      const errorMessage = decodeURIComponent(error);
+      showNotification(errorMessage, 'error');
+      // Clean URL
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, document.title, newUrl);
+    }
+
+    const pluginCheckbox = document.getElementById('use_filament_plugin');
+    const gramsInput = document.getElementById('filament_grams_remaining');
+    if (pluginCheckbox && gramsInput) {
+      const syncFilamentInputs = () => {
+        const usingPlugin = pluginCheckbox.checked;
+        gramsInput.disabled = usingPlugin;
+        gramsInput.required = !usingPlugin;
+        if (usingPlugin) {
+          gramsInput.value = '';
+        }
+      };
+      pluginCheckbox.addEventListener('change', syncFilamentInputs);
+      syncFilamentInputs();
+    }
+  });
+</script>
+{% endblock %}

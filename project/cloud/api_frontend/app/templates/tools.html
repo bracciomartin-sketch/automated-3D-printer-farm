@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block head %}
+<title>Admin tools</title>
+<style>
+  .btn.tool_btn{
+    border:1px;
+    margin-bottom: 8px;
+  }
+
+
+</style>
+
+{% endblock %}
+
+
+{% block content %}
+<div>
+    <h2>Admin tools</h2>
+    <p>Welcome to the admin tools page. Here you can manage various aspects of the application.</p>
+    <ul>
+  <!--<a>
+    <button type="button" onclick="window.location.href='/admin/tools/manage_printers'">
+      Manage Printers
+    </button>
+  </a>-->
+  <br><a>
+    <button class = "btn tool_btn" type="button" onclick="window.location.href='/admin/tools/farm-manager'">
+      Farm Manager
+    </button>
+  </a>
+  <br><a>
+    <button class = "btn tool_btn" type="button" onclick="window.location.href='/admin/tools/user-manager'">
+      Manage Users
+    </button>
+  </a>
+  <br><a>
+    <button class = "btn tool_btn" type="button" onclick="window.location.href='/admin/tools/queue-manager'">
+      Manage Queue
+    </button>
+  </a>
+  <br><a>
+    <button class = "btn tool_btn" type="button" onclick="window.location.href='/admin/tools/db-viewer'">
+      Database Viewer
+    </button>
+  </a>
+
+</ul>
+
+
+</div>
+{% endblock %}

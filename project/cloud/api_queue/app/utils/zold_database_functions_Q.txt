@@ -1,0 +1,1063 @@
+"""Database helper functions for the queue service."""
+from sqlalchemy import select, and_, insert, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from config import LOCAL_TZ,TIME_PREHEAT ,TIME_ROBOT_ARM, USER_CONFIRMATION_MAX, FILAMENT_DELTA_GRAMS
+from datetime import datetime, timedelta
+from sqlalchemy import update, insert, delete
+from common.backend_common.tables import Arm, Job, User, Printer, PrinterModel, Queue, LocalAPI, OctoPrintAPI, FilamentSpool, FilamentType, FilamentColor, JobStatus, File, QueueStatus, CleanupTask, CleanupStatus, PrinterStatus, ArmStatus
+from common.backend_common.database_functions import (
+    
+    get_printer_row,
+    get_job_row,
+    fetch_apirequestdata_to_printer,
+    change_job_status,
+    delete_job,
+    set_printer_end_queue_to_null
+)
+import common.backend_common.database_functions as COMMONFNCT
+import utils.localapi_functions_Q as LOCALFNCT
+import re
+from typing import Any, Dict, Optional
+from common.backend_common.flow_log import _B, _G, _Y, _E, _C, _M, _R
+
+# ============================================================================
+# GENERIC FUNCTIONS
+# ============================================================================
+def _parse_print_time_to_seconds(print_time: str | None) -> int:
+    if not print_time:
+        return 0
+    hours = int(re.search(r"(\d+)h", print_time).group(1)) if "h" in print_time else 0
+    minutes = int(re.search(r"(\d+)m", print_time).group(1)) if "m" in print_time else 0
+    seconds = int(re.search(r"(\d+)s", print_time).group(1)) if "s" in print_time else 0
+    return (hours * 3600) + (minutes * 60) + seconds
+
+
+
+# ============================================================================
+# STEP 1
+# ============================================================================
+async def create_new_job_row(new_job, db_session: AsyncSession):
+    # 0. Create confirmation time
+    confirmation_time = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None) + timedelta(minutes=USER_CONFIRMATION_MAX)
+    
+    # Create new job DB row using current Jobs schema.
+    print("setup_new_job DB FUNCT new_job", new_job)
+    try : 
+        stmt = (
+            insert(Job)
+            .values(
+                file_id=new_job["file_id"],
+                user_id=new_job["user_id"],
+                filament_type_id=new_job["filament_type_id"],
+                filament_color_id=new_job["filament_color_id"],
+                filament_grams=float(new_job["filament_grams"]),
+                status=JobStatus.PENDING,
+                dimension_x_mm=int(new_job["x"]),
+                dimension_y_mm=int(new_job["y"]),
+                dimension_z_mm=int(new_job["z"]),
+                estimated_print_time_s=_parse_print_time_to_seconds(new_job.get("estimated_time")),
+                job_accepted = False,
+                job_accepted_expires = confirmation_time,
+            )
+            .returning(Job)
+        )
+        result = await db_session.execute(stmt)
+        job_row = result.scalar_one_or_none()
+        await db_session.commit()
+        return job_row   
+    except Exception as e:
+        await db_session.rollback()
+        return None
+
+async def get_octoprint_spool(queue_row: Queue, db_session: AsyncSession):
+    # Add also the name of the filament type and color
+    stmt_spool = (
+        select(FilamentSpool)
+        .join(OctoPrintAPI, FilamentSpool.octoprint_id == OctoPrintAPI.octoprint_id)
+        .join(Printer, OctoPrintAPI.octoprint_id == Printer.octoprint_id)
+        .where(Printer.printer_id == queue_row.printer_id)
+        .options(selectinload(FilamentSpool.filament_type))
+        .options(selectinload(FilamentSpool.filament_color))
+        .limit(1)
+    )
+    result = await db_session.execute(stmt_spool)
+    spool_row = result.scalar_one_or_none()
+    if spool_row is None:
+        return None
+    return spool_row
+
+async def get_queue_row_from_job_id(job_id: int, db_session: AsyncSession):
+    try: 
+        stmt = (
+            select(Queue)
+            .where(Queue.job_id == job_id)
+            .limit(1)
+        )
+        result = await db_session.execute(stmt)
+        return result.scalar_one_or_none()
+    except Exception as e:
+        return None
+
+async def confirm_queue_job(queue_id: int, db_session: AsyncSession):
+    """Update Queue and its linked Job to QUEUED status."""
+    try:
+        await db_session.execute(update(Queue).where(Queue.queue_id == queue_id).values(status=QueueStatus.QUEUED))
+        job_id_subq = select(Queue.job_id).where(Queue.queue_id == queue_id).scalar_subquery()
+        await db_session.execute(update(Job).where(Job.job_id == job_id_subq).values(status=JobStatus.QUEUED))
+        await db_session.commit()
+        return True
+    except Exception as e:
+        await db_session.rollback()
+        return False
+
+async def create_temporary_queue_row(job_row: Job, suggested_printer: Printer, db_session: AsyncSession):
+    print("create_temporary_queue_row")
+    time_preheat = TIME_PREHEAT
+    time_robot_arm = TIME_ROBOT_ARM
+    time_user_confirmation_max = USER_CONFIRMATION_MAX
+    
+    # 0. Prepare start and finish times
+    now = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)
+    print(f"now create temp queue: {now}")
+    printer_enq_queue = suggested_printer.end_queue
+    if printer_enq_queue is None:
+        # If printer no queue. Time to start is now + 5 minutes user confirm + time to preheat
+        estimated_start_datetime = now + timedelta(minutes=time_user_confirmation_max) + timedelta(minutes=time_preheat)
+        # esti finish is start + print time + robot arm time
+        print_time = int((job_row.estimated_print_time_s or 0) // 60)
+        estimated_finish_datetime = estimated_start_datetime + timedelta(minutes=print_time) + timedelta(minutes=time_robot_arm)
+    else:
+        # If printer has queue. Time to start is printer end queue + time to preheat
+        estimated_start_datetime = printer_enq_queue + timedelta(minutes=time_preheat)
+        # esti finish is start + print time + robot arm time
+        print_time = int((job_row.estimated_print_time_s or 0) // 60)
+        estimated_finish_datetime = estimated_start_datetime + timedelta(minutes=print_time) + timedelta(minutes=time_robot_arm)
+    
+    # 1. Get Queue next position
+    try:
+        # Ensure the temporary row is valid for the current Queue schema.
+        # Queue.position is unique per printer, so reserve the next position.
+        pos_stmt = (
+            select(Queue.position)
+            .where(Queue.printer_id == suggested_printer.printer_id)
+            .order_by(Queue.position.desc())
+            .limit(1)
+        )
+        pos_result = await db_session.execute(pos_stmt)
+        print(f"pos_result: {pos_result}")
+        current_last_position = pos_result.scalar_one_or_none()
+        print(f"current_last_position: {current_last_position}")
+        next_position = int(current_last_position or 0) + 1
+
+        # 2. Create temporary queue row
+        queue_row = Queue(
+            job_id=job_row.job_id,
+            printer_id=suggested_printer.printer_id,
+            position=next_position,
+            estimated_start=estimated_start_datetime,
+            estimated_finish=estimated_finish_datetime,
+            status=QueueStatus.PENDING,
+            blocked_reason="",
+            percentage_done=0.0,
+        )
+        db_session.add(queue_row)
+        
+        
+        # 3. Calculate filament depletion time and remaining filament grams
+        depletion_time, remaining_filament_grams = await calculate_filament_depletion_time(suggested_printer, db_session)
+        if depletion_time is False:
+            print("Something went wrong. Filament depletion time is False.")
+            return None
+        
+        if depletion_time is not None:
+            # SEND ALERT TO THE ADMIN
+            pass
+            
+        # 4. Set new Printer end_queue     
+        suggested_printer.end_queue = estimated_finish_datetime
+   
+        await db_session.commit()
+        return queue_row
+    except Exception as e:
+        await db_session.rollback()
+        return None
+
+
+async def get_suitable_printers(job_id:int, db_session: AsyncSession):
+    
+    # 1. Select the Job data
+    stmt = (
+        select(Job)
+        .where(Job.job_id == job_id)          
+    )
+
+    result = await db_session.execute(stmt)
+    job_row = result.scalar_one_or_none()
+    if job_row is None:
+        return []
+
+    # 2. Find suitable printers
+    # When filament_type_id/filament_color_id is None ("Any"), skip that filter
+    conditions = [
+        Printer.queue_enabled == True,
+        PrinterModel.max_x_mm >= job_row.dimension_x_mm,
+        PrinterModel.max_y_mm >= job_row.dimension_y_mm,
+        PrinterModel.max_z_mm >= job_row.dimension_z_mm,
+    ]
+    if job_row.filament_type_id is not None:
+        conditions.append(FilamentSpool.filament_type_id == job_row.filament_type_id)
+    if job_row.filament_color_id is not None:
+        conditions.append(FilamentSpool.filament_color_id == job_row.filament_color_id)
+
+    stmt = (
+        select(Printer)
+        .join(OctoPrintAPI, Printer.octoprint_id == OctoPrintAPI.octoprint_id)
+        .join(FilamentSpool, OctoPrintAPI.octoprint_id == FilamentSpool.octoprint_id)
+        .join(Printer.model)
+        .options(selectinload(Printer.model))
+        .where(and_(*conditions))
+        .order_by(Printer.end_queue.asc())
+    )
+    result = await db_session.execute(stmt)
+    printers = result.scalars().all()
+    return printers
+
+async def get_file_by_id(file_id: int, db_session: AsyncSession):
+    stmt = (
+        select(File)
+        .where(File.file_id == file_id)
+        .limit(1)
+    )
+    result = await db_session.execute(stmt)
+    return result.scalar_one_or_none()
+async def delete_job_file_queue_row(job_id: int, db_session: AsyncSession):
+    # Delete in FK order: Queue (child of Job) → Job (child of File) → File
+    # Get file_id before deleting Job (needed for File delete)
+    job_result = await db_session.execute(select(Job.file_id).where(Job.job_id == job_id))
+    file_id = job_result.scalar_one_or_none()
+    await db_session.execute(delete(Queue).where(Queue.job_id == job_id))
+    await db_session.execute(delete(Job).where(Job.job_id == job_id))
+    if file_id is not None:
+        await db_session.execute(delete(File).where(File.file_id == file_id))
+    await db_session.commit()
+    return True
+    
+# ============================================================================
+# STEP 2
+# ============================================================================
+async def update_job_start_event(job_id: int, printer_id: int, db_session: AsyncSession):
+    # 1. Set job status to "PRINTING"
+    # 2. Set Queue row with same job_id. status to "PRINTING", real_start to now Local UTC
+    # 3. Set printer status to "PRINTING"
+    
+    # 1.
+    try:    
+        print(f"Updating job {job_id} to PRINTING")
+        await db_session.execute(update(Job).
+                                where(Job.job_id == job_id).
+                                values(status=JobStatus.PRINTING))
+        # 2.
+        await db_session.execute(update(Queue).
+                                where(Queue.job_id == job_id).
+                                values(status=QueueStatus.PRINTING, 
+                                        real_start=datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)))
+        # 3.
+        await db_session.execute(update(Printer).
+                                where(Printer.printer_id == printer_id).
+                                values(status=PrinterStatus.PRINTING))
+        await db_session.commit()
+        return True
+    except Exception as e:
+        await db_session.rollback()
+        return False
+    
+
+# ============================================================================
+# STEP 3
+# ============================================================================
+
+
+async def event_done_complete_update_db(job_id: int,
+                                        printer_id: int,
+                                        filament_remaining: int | None,
+                                        percentage_done: float,
+                                        print_time_left: int,
+                                        print_time: int,
+                                        db_session: AsyncSession):
+    """
+    Single transaction: update spool, job, queue, block printer, create cleanuptask.
+    All-or-nothing: one commit at the end.
+    """
+    try:
+        now = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)
+        spool_row = None
+
+        # 1. Update filament spool filament grams (only when plugin sends it)
+        if filament_remaining is not None:
+            stmt_spool = (
+                select(FilamentSpool)
+                .join(OctoPrintAPI, FilamentSpool.octoprint_id == OctoPrintAPI.octoprint_id)
+                .join(Printer, OctoPrintAPI.octoprint_id == Printer.octoprint_id)
+                .where(Printer.printer_id == printer_id)
+            )
+            res_spool = await db_session.execute(stmt_spool)
+            spool_row = res_spool.scalar_one_or_none()
+            if spool_row is not None:
+                spool_row.filament_grams = filament_remaining
+
+        # 2. Update job status to completed
+        await db_session.execute(
+            update(Job)
+            .where(Job.job_id == job_id)
+            .values(status=JobStatus.COMPLETED)
+        )
+
+        # 3. Update queue status to completed
+        await db_session.execute(
+            update(Queue)
+            .where(Queue.job_id == job_id)
+            .values(
+                status=QueueStatus.COMPLETED,
+                real_finish=now,
+                real_print_time_s=print_time,
+                print_time=print_time,
+                print_time_left=print_time_left,
+                percentage_done=percentage_done,
+            )
+        )
+
+        # 4. Block printer for cleanup
+        await db_session.execute(
+            update(Printer)
+            .where(Printer.printer_id == printer_id)
+            .values(
+                status=PrinterStatus.BLOCKED,
+                blocked_reason="cleanup",
+                requires_cleanup=True,
+            )
+        )
+
+        # 5. Get queue row for cleanuptask
+        res_queue = await db_session.execute(
+            select(Queue)
+            .where(Queue.job_id == job_id)
+            .where(Queue.printer_id == printer_id)
+        )
+        queue_row = res_queue.scalar_one_or_none()
+        if queue_row is None:
+            await db_session.rollback()
+            return False, {"error": "Queue row not found for job_id and printer_id"}
+
+        # 6. Create cleanuptask
+        cleanuptask_row = CleanupTask(
+            queue_id=queue_row.queue_id,
+            printer_id=printer_id,
+            status=CleanupStatus.QUEUED,
+            requested_at=now,
+        )
+        db_session.add(cleanuptask_row)
+        await db_session.flush()
+
+        # 7. Fetch rows for return (before commit)
+        job_result = await db_session.execute(select(Job).where(Job.job_id == job_id))
+        job_row = job_result.scalar_one_or_none()
+        queue_result = await db_session.execute(select(Queue).where(Queue.job_id == job_id))
+        queue_row = queue_result.scalar_one_or_none()
+        printer_result = await db_session.execute(select(Printer).where(Printer.printer_id == printer_id))
+        printer_row = printer_result.scalar_one_or_none()
+
+        await db_session.commit()
+
+        return True, {
+            "cleanuptask_row": cleanuptask_row,
+            "job_row": job_row,
+            "queue_row": queue_row,
+            "spool_row": spool_row,
+            "printer_row": printer_row,
+            "message": "Cleanup task created successfully and robot arm ready",
+        }
+    except Exception as e:
+        await db_session.rollback()
+        return False, {"error": f"Error during event_done_complete_update_db: {e}"}
+
+
+async def get_next_cleanup_task(db_session: AsyncSession):
+    stmt_cleanuptask = (
+        select(CleanupTask)
+        .where(CleanupTask.status == CleanupStatus.QUEUED)
+        .order_by(CleanupTask.requested_at.asc())
+        .limit(1)
+    )
+    res_cleanuptask = await db_session.execute(stmt_cleanuptask)
+    return res_cleanuptask.scalar_one_or_none()
+
+async def set_cleanup_task_to_arm(arm_id: int, cleanup_id: int, db_session: AsyncSession):
+    try:
+        await db_session.execute(update(CleanupTask).
+                                where(CleanupTask.cleanup_id == cleanup_id).
+                                values(arm_id=arm_id))
+        await db_session.commit()
+        return True
+    except Exception as e:
+        await db_session.rollback()
+        return False
+
+
+
+
+
+
+# ERROR EVENT FUNCTIONS
+
+async def block_arm(arm_id: int, cleanup_id: int, db_session: AsyncSession):
+    try:
+        await db_session.execute(update(Arm).
+                                where(Arm.arm_id == arm_id).
+                                values(status=ArmStatus.BUSY,
+                                       current_cleanup_id=cleanup_id))
+        await db_session.commit()
+        return True
+    except Exception as e:
+        await db_session.rollback()
+        return False
+
+async def update_job_error_event(job_id: int, printer_id: int, error_message: str, db_session: AsyncSession):
+    pass  
+
+
+async def estimate_queue_for_job(job_id: int, db_session: AsyncSession) -> dict | None:
+    """
+    Compute the earliest estimated start/finish time for a job across suitable printers,
+    without mutating any DB state. Returns a dict with keys:
+      - job_id
+      - suggested_printer_id
+      - estimated_start_datetime
+      - estimated_finish_datetime
+    or None if no suitable printers are found.
+    """
+    # 1) Load job
+    stmt_job = select(Job).where(Job.job_id == job_id)
+    result_job = await db_session.execute(stmt_job)
+    job_row: Job | None = result_job.scalar_one_or_none()
+    if job_row is None:
+        return None
+    # 2) Find suitable printers ordered by soonest availability
+    # When filament_type_id/filament_color_id is None ("Any"), skip that filter
+    conditions = [
+        Printer.queue_enabled == True,
+        PrinterModel.max_x_mm >= job_row.dimension_x_mm,
+        PrinterModel.max_y_mm >= job_row.dimension_y_mm,
+        PrinterModel.max_z_mm >= job_row.dimension_z_mm,
+    ]
+    if job_row.filament_type_id is not None:
+        conditions.append(FilamentSpool.filament_type_id == job_row.filament_type_id)
+    if job_row.filament_color_id is not None:
+        conditions.append(FilamentSpool.filament_color_id == job_row.filament_color_id)
+
+    stmt_printers = (
+        select(Printer)
+        .join(OctoPrintAPI, Printer.octoprint_id == OctoPrintAPI.octoprint_id)
+        .join(FilamentSpool, OctoPrintAPI.octoprint_id == FilamentSpool.octoprint_id)
+        .join(Printer.model)
+        .options(selectinload(Printer.model))
+        .where(and_(*conditions))
+        .order_by(Printer.end_queue.asc())
+    )
+    result_printers = await db_session.execute(stmt_printers)
+    printers = result_printers.scalars().all()
+    if not printers:
+        return None
+
+    # 3) Convert estimated print time to minutes
+    total_minutes = int((job_row.estimated_print_time_s or 0) // 60)
+    total_time_delta = TIME_PREHEAT + total_minutes + TIME_ROBOT_ARM
+
+    # 4) Use the first suitable printer (soonest availability) and compute times
+    now = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)
+    candidate = printers[0]
+    can_start_now = (candidate.end_queue is None) or (candidate.end_queue <= now)
+    start_time = now if can_start_now else candidate.end_queue
+    finish_time = start_time + timedelta(minutes=total_time_delta)
+
+    return {
+        "job_id": job_row.job_id,
+        "suggested_printer_id": candidate.printer_id,
+        "estimated_start_datetime": start_time,
+        "estimated_finish_datetime": finish_time,
+    }
+
+"""async def prepare_arm_cleanup(arm_id: int, cleanup_id: int, db_session: AsyncSession):
+    # 1. Update CleanupTask status to "PREPARING"
+    try:
+        await db_session.execute(update(Arm).
+                                where(Arm.arm_id == arm_id).
+                                values(status=ArmStatus.BUSY,
+                                       current_cleanup_id=cleanup_id))
+        await db_session.commit()
+        return True
+    except Exception as e:
+        await db_session.rollback()"""
+
+"""async def confirm_cleanup_task(cleanup_id: int, db_session: AsyncSession):
+    # Update cleanupt task with cleanup is status: cleaning staart = now
+    try:
+        await db_session.execute(update(CleanupTask).
+                                where(CleanupTask.cleanup_id == cleanup_id).
+                                values(status=CleanupStatus.CLEANING,
+                                       start=datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)))
+        await db_session.commit()
+        return True
+    except Exception as e:
+        await db_session.rollback()
+        return False"""
+# ============================================================================
+async def get_printer_id_from_cleanuptask(cleanup_id: int, db_session: AsyncSession):
+    
+    stmt_cleanuptask = (
+        select(CleanupTask.printer_id)
+        .where(CleanupTask.cleanup_id == cleanup_id)
+    )
+    res_cleanuptask = await db_session.execute(stmt_cleanuptask)
+    printer_id = res_cleanuptask.scalar_one_or_none()
+    if printer_id is None:
+        return None
+    return printer_id
+async def get_next_job_of_printer_queue(printer_id: int, db_session: AsyncSession):
+    stmt_queue = (
+        select(Queue)
+        .where(Queue.printer_id == printer_id)
+        .where(Queue.status.in_([QueueStatus.QUEUED]))
+        .order_by(Queue.estimated_start.asc())
+        .limit(1)
+    )
+    res_queue = await db_session.execute(stmt_queue)
+    return res_queue.scalar_one_or_none()
+
+async def recalculate_printer_queue_metrics(cleanup_id: int, db_session: AsyncSession) -> None:
+    """
+    After a job completed cleanup: recalculate queue metrics for the printer.
+    1. Get printer_id from cleanup
+    2. Recalculate position, estimated_start, estimated_finish for each queued row
+    3. Set printer end_queue = max estimated_finish
+    4. Recalculate filament spool estimated_filament_depletion_time
+    """
+    try:
+        # 1. Get printer_id from CleanupTask
+        res_cleanup = await db_session.execute(
+            select(CleanupTask.printer_id).where(CleanupTask.cleanup_id == cleanup_id)
+        )
+        printer_id = res_cleanup.scalar_one_or_none()
+        if printer_id is None:
+            return
+
+        # 2. Get queued queue rows for this printer (PENDING, QUEUED, PRINTING)
+        stmt = (
+            select(Queue)
+            .join(Job, Queue.job_id == Job.job_id)
+            .where(Queue.printer_id == printer_id)
+            .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+            .where(Job.status.in_([JobStatus.QUEUED, JobStatus.PRINTING]))
+            .order_by(Queue.estimated_start.asc())
+        )
+        res = await db_session.execute(stmt)
+        queue_rows = list(res.scalars().all())
+
+        now = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)
+        max_finish = None
+
+        if not queue_rows:
+            await db_session.execute(
+                update(Printer).where(Printer.printer_id == printer_id).values(end_queue=None)
+            )
+        else:
+            # 3. Recalculate position, estimated_start, estimated_finish for each row
+            baseline_time = now
+            for position, queue_row in enumerate(queue_rows, start=1):
+                if queue_row.estimated_start is None or queue_row.estimated_finish is None:
+                    continue
+                duration = queue_row.estimated_finish - queue_row.estimated_start
+                new_start = baseline_time
+                new_finish = new_start + duration
+                await db_session.execute(
+                    update(Queue)
+                    .where(Queue.queue_id == queue_row.queue_id)
+                    .values(
+                        position=position,
+                        estimated_start=new_start,
+                        estimated_finish=new_finish,
+                    )
+                )
+                baseline_time = new_finish
+                max_finish = new_finish
+
+            # 4. Set printer end_queue
+            await db_session.execute(
+                update(Printer).where(Printer.printer_id == printer_id).values(end_queue=max_finish)
+            )
+
+        # 5. Recalculate filament depletion time for the spool
+        stmt_spool = (
+            select(FilamentSpool)
+            .join(OctoPrintAPI, FilamentSpool.octoprint_id == OctoPrintAPI.octoprint_id)
+            .join(Printer, OctoPrintAPI.octoprint_id == Printer.octoprint_id)
+            .where(Printer.printer_id == printer_id)
+        )
+        res_spool = await db_session.execute(stmt_spool)
+        spool = res_spool.scalar_one_or_none()
+        if spool is not None:
+            stmt_jobs = (
+                select(Queue, Job)
+                .join(Job, Queue.job_id == Job.job_id)
+                .where(Queue.printer_id == printer_id)
+                .where(Job.filament_type_id == spool.filament_type_id)
+                .where(Job.filament_color_id == spool.filament_color_id)
+                .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+                .where(Job.status.in_([JobStatus.QUEUED, JobStatus.PRINTING]))
+                .order_by(Queue.estimated_start.asc())
+            )
+            res_jobs = await db_session.execute(stmt_jobs)
+            rows = res_jobs.all()
+            remaining_grams = float(spool.filament_grams or 0)
+            depletion_time = None
+            for queue_row_item, job_row_item in rows:
+                job_grams = float(job_row_item.filament_grams or 0)
+                remaining_grams -= job_grams
+                if remaining_grams <= 0 and queue_row_item.estimated_finish is not None:
+                    depletion_time = queue_row_item.estimated_finish
+                    break
+            await db_session.execute(
+                update(FilamentSpool)
+                .where(FilamentSpool.filament_spool_id == spool.filament_spool_id)
+                .values(estimated_filament_depletion_time=depletion_time)
+            )
+
+        await db_session.commit()
+    except Exception:
+        await db_session.rollback()
+        raise
+
+
+
+
+async def submit_next_job_to_printer(printer_id: int, db_session: AsyncSession):
+    # Get next queue row of printer from the Queue
+    stmt_queue = (
+        select(Queue)
+        .where(Queue.printer_id == printer_id)
+        .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+        .order_by(Queue.estimated_start.asc())
+        .limit(1)
+    )
+    res_queue = await db_session.execute(stmt_queue)
+    queue_row = res_queue.scalar_one_or_none()
+
+async def calculate_filament_depletion_time(printer_row: Printer, db_session: AsyncSession):
+    # If output is false false, someting went wrong.
+    # If output 1 is None. Not the end of the filament filament is enough for the job.
+    # If output 1 is not None. Give time when filament will run out.
+    # Output 2 is the remaining filament grams. At depletion time or end of the queue.
+    
+    
+    # 1. Filament spool grams
+    stmt_spool = (
+        select(FilamentSpool)
+        .join(OctoPrintAPI, FilamentSpool.octoprint_id == OctoPrintAPI.octoprint_id)
+        .join(Printer, OctoPrintAPI.octoprint_id == Printer.octoprint_id)
+        .where(Printer.printer_id == printer_row.printer_id)
+    )
+    res_spool = await db_session.execute(stmt_spool)
+    spool_row    = res_spool.scalar_one_or_none()
+    
+    if spool_row is None:
+        return False, False
+    filament_spool_grams = spool_row.filament_grams
+    
+    # 2. Get summ of all filament grams of all jobs queued for this printer. status = PENDING or QUEUED or PRINTING
+    stmt_jobs = (
+        select(Job.filament_grams)
+        .join(Queue, Job.job_id == Queue.job_id)
+        .where(Queue.printer_id == printer_row.printer_id)
+        .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+    )
+    res_jobs = await db_session.execute(stmt_jobs)
+    filament_grams_jobs = res_jobs.scalars().all()
+    filament_grams_jobs_sum = sum(filament_grams_jobs)
+    if filament_grams_jobs_sum is None:
+        return False, False
+    
+    # 3. Calculate filament delta
+    filament_delta = filament_spool_grams - filament_grams_jobs_sum
+    
+    if filament_delta > FILAMENT_DELTA_GRAMS:
+        print(f"Still enough filament with {FILAMENT_DELTA_GRAMS} grams security. ")
+        return None, filament_delta
+    else:
+        print(f"Filament is less than {FILAMENT_DELTA_GRAMS} grams.")
+        # add depletenion time to printer. 
+        # Take estimated start time of the last queue.
+        stmt_last_queue = (
+            select(Queue.estimated_start)
+            .where(Queue.printer_id == printer_row.printer_id)
+            .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+            .order_by(Queue.estimated_start.desc())
+            .limit(1)
+        )
+        res_last_queue = await db_session.execute(stmt_last_queue)
+        last_queue_datetime = res_last_queue.scalar_one_or_none()
+        
+        spool_row.estimated_filament_depletion_time = last_queue_datetime 
+        
+        #get filament grams of the last job in the queue
+        stmt_last_job = (
+            select(Job.filament_grams)
+            .join(Queue, Job.job_id == Queue.job_id)
+            .where(Queue.printer_id == printer_row.printer_id)
+            .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+            .order_by(Queue.estimated_start.desc())
+            .limit(1)
+        )
+        res_last_job = await db_session.execute(stmt_last_job)
+        last_job_filament_grams = res_last_job.scalar_one_or_none()
+        if last_job_filament_grams is None:
+            return None, None
+        
+        remaining_filament_grams = filament_spool_grams - filament_grams_jobs_sum + last_job_filament_grams
+
+        return last_queue_datetime, remaining_filament_grams
+    
+    
+
+
+
+async def get_job_gcode_path(job_id: int, db_session: AsyncSession) -> str | None:
+    stmt = (
+        select(File.path)
+        .join(Job, Job.file_id == File.file_id)
+        .where(Job.job_id == job_id)
+        .limit(1)
+    )
+    result = await db_session.execute(stmt)
+    return result.scalar_one_or_none()
+
+"""async def setup_new_file(new_job, db_session: AsyncSession):
+    print("setup_new_file DB FUNCT new_job", new_job)
+    try : 
+        file_stmt = (
+            insert(File)
+            .values(
+                filename=f"{new_job['name']}.gcode",
+                path=new_job["name"],
+                size_bytes=int(new_job.get("gcode_size_bytes", 0)),
+            )
+            .returning(File.file_id)
+        )
+        file_result = await db_session.execute(file_stmt)
+        file_id = file_result.scalar_one()
+        await db_session.commit()
+        return file_id
+    except Exception as e:
+        await db_session.rollback()
+        return None
+"""
+
+
+"""async def add_real_time_start_to_job(job_id: int, db_session: AsyncSession):
+    # Only used in localapi_endpoints (commented). Add real start time when job starts (Octoprint START hook).
+    now = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)
+    stmt = (
+        update(Queue)
+        .where(Queue.job_id == job_id)
+        .values(real_start=now, status=QueueStatus.PRINTING)
+    )
+    await db_session.execute(stmt)
+    await db_session.execute(
+        update(Job).where(Job.job_id == job_id).values(status=JobStatus.PRINTING)
+    )
+    await db_session.commit()
+"""
+
+# fetch_apirequestdata_to_printer is now imported from common.backend_common.database_functions
+
+"""async def fetch_apirequestdata_to_localapi(localapi_id:int,db_session: AsyncSession):
+    # Fet the data of the localapi. localapi:{	"localapi_ip":"<thedata>";
+	#		"localapi_port":5000}
+ 
+ 
+    # I want the output to be like this{	"localapi_ip":"<thedata>";
+	#		"localapi_port":5000}
+ 
+    stmt = select(LocalAPI).where(LocalAPI.localapi_id == localapi_id)
+    result = await db_session.execute(stmt)
+    localapi = result.scalar_one_or_none()
+    if not localapi:
+        return None
+    return {
+        "localapi_ip": localapi.localapi_ip,
+        "localapi_port": localapi.localapi_port
+    }"""
+
+
+"""async def get_localapi_id_by_printer_id(printer_id:int, db_session: AsyncSession):
+    stmt = (
+        select(Printer)
+        .where(Printer.printer_id == printer_id)
+    )
+    result = await db_session.execute(stmt)
+    printer = result.scalar_one_or_none()
+    return printer.localapi_id
+"""
+
+"""async def insert_real_time_to_job(job_id: int, db_session: AsyncSession):
+    # Only used in localapi_endpoints (commented). Finalize queue timestamps when job completes (Octoprint DONE hook).
+    now = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)
+    queue_row = (
+        await db_session.execute(
+            select(Queue).where(Queue.job_id == job_id).limit(1)
+        )
+    ).scalar_one_or_none()
+    if queue_row is not None:
+        elapsed_s = None
+        if queue_row.real_start is not None:
+            elapsed_s = max(0, int((now - queue_row.real_start).total_seconds()))
+        await db_session.execute(
+            update(Queue)
+            .where(Queue.job_id == job_id)
+            .values(
+                real_finish=now,
+                real_print_time_s=elapsed_s,
+                status=QueueStatus.COMPLETED,
+            )
+        )
+    await db_session.execute(
+        update(Job).where(Job.job_id == job_id).values(status=JobStatus.COMPLETED)
+    )
+    await db_session.commit()
+"""
+
+"""async def get_available_filament_options(db_session: AsyncSession) -> Dict[str, Any]:
+
+    stmt = (
+        select(
+            FilamentType.filament_type_id,
+            FilamentType.name,
+            FilamentColor.filament_color_id,
+            FilamentColor.name,
+        )
+        .join(FilamentSpool, FilamentSpool.filament_type_id == FilamentType.filament_type_id)
+        .join(FilamentColor, FilamentSpool.filament_color_id == FilamentColor.filament_color_id)
+        .join(OctoPrintAPI, OctoPrintAPI.octoprint_id == FilamentSpool.octoprint_id)
+        .join(Printer, Printer.octoprint_id == OctoPrintAPI.octoprint_id)
+        .where(
+            Printer.queue_enabled == True,
+            Printer.status.in_(["printing", "online", "cleaning", "preparing"]),
+            FilamentSpool.filament_spool_id.isnot(None),
+            FilamentSpool.filament_grams > 0,
+        )
+        .distinct()
+        .order_by(FilamentType.name, FilamentColor.name)
+    )
+    result = await db_session.execute(stmt)
+    rows = result.all()
+
+    type_to_colors: Dict[str, set] = {}
+    color_to_types: Dict[str, set] = {}
+    type_name_to_id: Dict[str, int] = {}
+    color_name_to_id: Dict[str, int] = {}
+    pairs: list = []
+
+    for filament_type_id, filament_type_name, filament_color_id, filament_color_name in rows:
+        if not filament_type_name or not filament_color_name:
+            continue
+        type_to_colors.setdefault(filament_type_name, set()).add(filament_color_name)
+        color_to_types.setdefault(filament_color_name, set()).add(filament_type_name)
+        type_name_to_id[filament_type_name] = int(filament_type_id)
+        color_name_to_id[filament_color_name] = int(filament_color_id)
+        pairs.append(
+            {
+                "type": filament_type_name,
+                "color": filament_color_name,
+                "type_id": int(filament_type_id),
+                "color_id": int(filament_color_id),
+            }
+        )
+
+    types = sorted(type_to_colors.keys())
+    colors = sorted(color_to_types.keys())
+    return {
+        "types": types,
+        "colors": colors,
+        "type_to_colors": {k: sorted(v) for k, v in type_to_colors.items()},
+        "color_to_types": {k: sorted(v) for k, v in color_to_types.items()},
+        "type_name_to_id": type_name_to_id,
+        "color_name_to_id": color_name_to_id,
+        "pairs": pairs,
+    }
+"""
+
+"""def resolve_filament_selection(
+    options: Dict[str, Any],
+    selected_type: Optional[str],
+    selected_color: Optional[str],
+) -> Optional[Dict[str, Any]]:
+
+    pairs = options.get("pairs", [])
+    filtered = [
+        pair
+        for pair in pairs
+        if (selected_type is None or pair["type"] == selected_type)
+        and (selected_color is None or pair["color"] == selected_color)
+    ]
+    if not filtered:
+        return None
+    return filtered[0]
+"""
+"""async def get_current_job_id_for_printer(
+    db_session: AsyncSession,
+    octoprint_ip: str,
+    octoprint_port: int,
+) -> int | None:
+
+
+    # 1. Get the OctoPrintAPI row that matches this machine
+    stmt_octoprint = (
+        select(OctoPrintAPI)
+        .where(OctoPrintAPI.octoprint_ip == octoprint_ip)
+        .where(OctoPrintAPI.octoprint_port == octoprint_port)
+        .limit(1)
+    )
+
+    result_octo = await db_session.execute(stmt_octoprint)
+    octo_row: OctoPrintAPI | None = result_octo.scalar_one_or_none()
+
+    if octo_row is None:
+        # No matching OctoPrint found
+        return None
+
+    # 2. From that OctoPrintAPI row we know which printer_id it belongs to
+    printer_id = octo_row.printer_id
+
+    # 3. Look up that printer to get its current job_id
+
+
+    stmt_printer = (
+        select(Printer)
+        .where(Printer.printer_id == printer_id)
+        .limit(1)
+    )
+
+    result_printer = await db_session.execute(stmt_printer)
+    printer_row = result_printer.scalar_one_or_none()
+
+    return printer_row"""
+
+"""async def change_printer_status(printer_id: int, new_status: str, db_session: AsyncSession):
+    stmt = (
+        update(Printer)
+        .where(Printer.printer_id == printer_id)
+        .values(printer_status=new_status)
+    )
+    await db_session.execute(stmt)
+    await db_session.commit()"""
+"""async def fetch_send_data(dbsession:AsyncSession, printer_id:int):  
+    # returns 
+    stmt = (
+            select(
+                LocalAPI.localapi_ip,
+                LocalAPI.localapi_port,
+                OctoPrintAPI.octoprint_ip,
+                OctoPrintAPI.octoprint_port,
+            )
+            .join(OctoPrintAPI, LocalAPI.localapi_id == OctoPrintAPI.localapi_id)
+            .where(OctoPrintAPI.printer_id == printer_id)
+        )
+
+    result = await dbsession.execute(stmt)
+    # returns -> 
+    return result.all()
+
+"""
+async def update_cleanup_task_as_failed(cleanup_id: int, error_message: str, db_session: AsyncSession) -> bool:
+
+    stmt = (
+        update(CleanupTask)
+        .where(CleanupTask.cleanup_id == cleanup_id)
+        .values(status=CleanupStatus.FAILED, errors=error_message)
+    )
+    result = await db_session.execute(stmt)
+    await db_session.commit()
+    return result.rowcount > 0
+
+
+async def update_cleanup_task_as_completed(cleanup_id: int, job_id: int, stock_position: str, db_session: AsyncSession) -> bool:
+    """
+    Finalize cleanup: update CleanupTask, Job, and Queue in a single transaction.
+    """
+    try:
+        now = datetime.now(tz=LOCAL_TZ).replace(tzinfo=None)
+
+        # 1. Update CleanupTask status to COMPLETED
+        result_ct = await db_session.execute(
+            update(CleanupTask)
+            .where(CleanupTask.cleanup_id == cleanup_id)
+            .values(status=CleanupStatus.COMPLETED, finish=now)
+        )
+        if result_ct.rowcount == 0:
+            return False
+
+        # 2. Update Job status to STORED
+        result_job = await db_session.execute(
+            update(Job)
+            .where(Job.job_id == job_id)
+            .values(status=JobStatus.STORED, stock_position=stock_position)
+        )
+        if result_job.rowcount == 0:
+            await db_session.rollback()
+            return False
+
+        # 3. Update Queue status to COMPLETED, clear position
+        result_queue = await db_session.execute(
+            update(Queue)
+            .where(Queue.job_id == job_id)
+            .values(status=QueueStatus.COMPLETED, position=None)
+        )
+        if result_queue.rowcount == 0:
+            await db_session.rollback()
+            return False
+
+        await db_session.commit()
+        return True
+    except Exception:
+        await db_session.rollback()
+        return False
+    
+    
+async def free_cleanup_components(cleanup_id: int, db_session: AsyncSession) -> bool:
+    """Update Arm and Printer status to READY after cleanup is done."""
+    # Get printer_id from CleanupTask
+    res = await db_session.execute(
+        select(CleanupTask.printer_id).where(CleanupTask.cleanup_id == cleanup_id)
+    )
+    printer_id = res.scalar_one_or_none()
+    if printer_id is None:
+        return False
+
+    # Update Arm status to READY
+    stmt_arm = (
+        update(Arm)
+        .where(Arm.current_cleanup_id == cleanup_id)
+        .values(status=ArmStatus.ONLINE, current_cleanup_id=None)
+    )
+    result_arm = await db_session.execute(stmt_arm)
+
+    # Update Printer status to READY
+    stmt_printer = (
+        update(Printer)
+        .where(Printer.printer_id == printer_id)
+        .values(status=PrinterStatus.READY)
+    )
+    await db_session.execute(stmt_printer)
+    await db_session.commit()
+    return result_arm.rowcount > 0
+
+     

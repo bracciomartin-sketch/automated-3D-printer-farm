@@ -1,0 +1,13 @@
+fastapi==0.124.4
+uvicorn==0.37.0
+sqlalchemy==2.0.45
+python-multipart==0.0.20
+itsdangerous==2.2.0
+httpx==0.28.1
+typing-inspection==0.4.1
+typing_extensions==4.15.0
+aiofiles==25.1.0
+aiosqlite==0.22.0
+ortools>=9.10
+numpy==2.3.5
+numpy-stl==3.2.0

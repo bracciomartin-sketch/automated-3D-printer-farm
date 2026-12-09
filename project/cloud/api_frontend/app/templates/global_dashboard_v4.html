@@ -1,0 +1,1461 @@
+{% extends "base.html" %}
+{% block head %}
+<style>
+    /* Page header area */
+    .gd4-page-header {
+        margin-bottom: 24px;
+    }
+
+    .gd4-page-title {
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 20px;
+    }
+
+    /* Search + status filter + tag filter + LocalAPI tabs */
+    .gd4-filters-section {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px 24px;
+        margin-bottom: 24px;
+    }
+
+    .gd4-search-wrapper {
+        margin-bottom: 20px;
+    }
+
+    .gd4-search-input {
+        width: 100%;
+        max-width: 400px;
+        padding: 10px 16px 10px 40px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        color: var(--text);
+        font-size: 14px;
+    }
+
+    .gd4-search-input:focus {
+        outline: none;
+        border-color: var(--ok);
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    .gd4-search-icon {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 18px;
+        height: 18px;
+        color: var(--muted);
+    }
+
+    .gd4-search-input-container {
+        position: relative;
+        display: inline-block;
+        width: 100%;
+        max-width: 400px;
+    }
+
+    .gd4-filter-groups-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+        margin-bottom: 20px;
+    }
+
+    .gd4-filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .gd4-filter-group-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text);
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    .filter-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .gd4-filter-button {
+        padding: 6px 12px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .gd4-filter-button:hover {
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    .gd4-filter-button.active {
+        background: var(--ok);
+        color: #08160f;
+        border-color: var(--ok);
+        font-weight: 600;
+    }
+
+    .gd4-filter-group-add-icon {
+        width: 16px;
+        height: 16px;
+        color: var(--muted);
+        cursor: pointer;
+    }
+
+    /* Unified status border colors: green=online, red=offline/failed/blocked, blue=printing/cleaning/busy */
+    .gd4-localapi-status-card.gd4-status-border-online,
+    .gd4-robot-arm-card.gd4-status-border-online,
+    .gd4-printer-card.gd4-status-border-online,
+    .gd4-raspberry-pi-block.gd4-status-border-online {
+        border: 3px solid #19c37d !important;
+    }
+    .gd4-localapi-status-card.gd4-status-border-offline,
+    .gd4-robot-arm-card.gd4-status-border-offline,
+    .gd4-printer-card.gd4-status-border-offline,
+    .gd4-raspberry-pi-block.gd4-status-border-offline {
+        border: 3px solid #ef4146 !important;
+    }
+    .gd4-localapi-status-card.gd4-status-border-active,
+    .gd4-robot-arm-card.gd4-status-border-active,
+    .gd4-printer-card.gd4-status-border-active,
+    .gd4-raspberry-pi-block.gd4-status-border-active {
+        border: 3px solid #3b82f6 !important;
+    }
+
+    /* Row with LocalAPI status card + Robot arm card (side by side) */
+    .gd4-localapi-and-arm-row {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .gd4-localapi-status-card {
+        flex: 1;
+        min-width: 280px;
+        max-width: 336px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .gd4-localapi-status-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .gd4-info-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .gd4-info-card-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text);
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .gd4-status-badge-text {
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+
+    .gd4-info-card-details {
+        font-size: 13px;
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .gd4-info-card-details .gd4-text-muted {
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    /* Robot arm card */
+    .gd4-robot-arm-card {
+        flex: 1;
+        min-width: 280px;
+        max-width: 336px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .gd4-robot-arm-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .gd4-robot-arm-card.no-arm-configured {
+        opacity: 0.6;
+    }
+
+    .gd4-robot-arm-header-content {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .gd4-robot-arm-label {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text);
+    }
+
+    .gd4-robot-arm-status-badge {
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        background: rgba(255, 255, 255, 0.1);
+    }
+
+    .gd4-robot-arm-status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted);
+    }
+
+    .gd4-robot-arm-status-dot.online {
+        background: var(--ok);
+    }
+
+    .gd4-robot-arm-status-dot.offline {
+        background: var(--err);
+    }
+
+    .gd4-robot-arm-status-dot.active {
+        background: #3b82f6;
+    }
+
+    .gd4-robot-arm-queued {
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    .gd4-robot-arm-queued strong {
+        color: var(--text);
+    }
+
+    .gd4-robot-arm-current-printer {
+        font-size: 13px;
+        color: var(--muted);
+    }
+
+    .gd4-robot-arm-current-printer strong {
+        color: var(--text);
+    }
+
+    /* Big box for one LocalAPI tab (status cards + raspberry blocks) */
+    .gd4-localapi-tab-content {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 24px;
+        position: relative;
+    }
+
+    .gd4-main-content-container {
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 0 24px 24px;
+    }
+
+    /* LocalAPI tab buttons row */
+    .gd4-localapi-tabs-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+    }
+
+    .gd4-localapi-tab-button {
+        padding: 10px 20px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        color: var(--text);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .gd4-localapi-tab-button:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: var(--ok);
+    }
+
+    .gd4-localapi-tab-button.active {
+        background: var(--ok);
+        color: #08160f;
+        border-color: var(--ok);
+    }
+
+    .gd4-localapi-tab-panel {
+        display: none;
+        animation: fadeIn 0.2s ease;
+    }
+
+    .gd4-localapi-tab-panel.active {
+        display: block;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    /* One Raspberry Pi block with its printers */
+    .gd4-raspberry-pi-block {
+        margin-bottom: 32px;
+        padding: 20px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 2px solid var(--border);
+        border-radius: var(--radius);
+    }
+
+    .gd4-raspberry-pi-block-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 20px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .gd4-raspberry-pi-block-name {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--text);
+        margin: 0;
+    }
+
+    .gd4-raspberry-pi-block-info {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 13px;
+        color: var(--muted);
+    }
+
+    .gd4-raspberry-pi-printer-count {
+        padding: 4px 12px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 6px;
+        font-weight: 600;
+        color: var(--text);
+    }
+
+    /* Grid of printer cards inside a Raspberry Pi block */
+    .gd4-printer-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 16px;
+    }
+
+    .gd4-printer-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .gd4-printer-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .gd4-printer-card.hidden {
+        display: none;
+    }
+
+    .gd4-raspberry-pi-block.hidden {
+        display: none;
+    }
+
+    .gd4-printer-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 12px;
+        padding-right: 50px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .gd4-printer-card-name {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text);
+        margin: 0;
+    }
+
+    .gd4-printer-status-badge {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--ok);
+        color: #08160f;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    /* Unified: green=online, red=offline/error/blocked/failed, blue=printing/cleaning */
+    .gd4-printer-status-badge.status-operational {
+        background: var(--ok);
+        color: #08160f;
+    }
+
+    .gd4-printer-status-badge.status-printing {
+        background: #3b82f6;
+        color: #fff;
+    }
+
+    .gd4-printer-status-badge.status-offline,
+    .gd4-printer-status-badge.status-error {
+        background: var(--err);
+        color: #fff;
+    }
+
+    .gd4-printer-status-reason {
+        font-size: 10px;
+        color: var(--muted);
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+
+    .gd4-printer-card-status-col {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    .gd4-printer-queue-state {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    .gd4-printer-queue-state--on {
+        color: #22c55e;
+    }
+
+    .gd4-printer-queue-state--off {
+        color: #6b7280;
+    }
+
+    /* Filament spool block under each printer */
+    .gd4-filament-spool-block {
+        margin-top: 12px;
+        padding: 12px 14px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font-size: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .gd4-filament-spool-label {
+        color: var(--muted);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .gd4-filament-spool-details {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+    }
+
+    /* One box: filament type + color name; background = filament color */
+    .gd4-filament-type-color-box {
+        padding: 8px 12px;
+        border-radius: var(--radius);
+        font-size: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 120px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+    .gd4-filament-type-color-box .gd4-filament-type-text {
+        font-weight: 700;
+        line-height: 1.2;
+    }
+
+    .gd4-filament-type-color-box .gd4-filament-color-text {
+        font-size: 11px;
+        font-weight: 500;
+        opacity: 0.92;
+    }
+
+    .gd4-filament-type-color-box .gd4-filament-color-text:empty {
+        display: none;
+    }
+
+    .gd4-printer-status-dot {
+        width: 6px;
+        height: 6px;
+        background: currentColor;
+        border-radius: 50%;
+    }
+
+    .gd4-printer-current-file {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text);
+        font-size: 13px;
+    }
+
+    .gd4-printer-current-file-name {
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .gd4-printer-queue-part-number {
+        color: var(--muted);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .gd4-printer-jobs-queued {
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    .gd4-printer-jobs-queued strong {
+        color: var(--text);
+    }
+
+    .gd4-printer-progress-section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .gd4-printer-progress-bar-track {
+        width: 100%;
+        height: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .gd4-printer-progress-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--ok), #22d3a8);
+        transition: width 0.35s ease;
+    }
+
+    .gd4-printer-progress-text {
+        color: var(--text);
+        font-size: 12px;
+    }
+
+    .gd4-printer-tags-section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .gd4-printer-tags-label {
+        color: var(--muted);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .gd4-printer-tags-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .gd4-printer-tag {
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.1);
+    }
+
+    .gd4-printer-card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+    }
+
+    .gd4-printer-filament-info {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text);
+        font-size: 12px;
+    }
+
+    .gd4-printer-filament-icon {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .gd4-printer-filament-icon svg {
+        width: 10px;
+        height: 10px;
+    }
+
+    .gd4-printer-card-menu {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .menu-dot {
+        width: 3px;
+        height: 3px;
+        background: var(--muted);
+        border-radius: 50%;
+    }
+
+    .gd4-text-no-job {
+        color: var(--muted);
+        font-style: italic;
+    }
+
+    .action-icons {
+        position: absolute;
+        right: 12px;
+        top: 70px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .gd4-printer-card-action-button {
+        width: 32px;
+        height: 32px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        color: var(--text);
+        transition: background 0.2s ease;
+    }
+
+    .gd4-printer-card-action-button:hover {
+        background: rgba(255, 255, 255, 0.1);
+    }
+
+    .gd4-printer-card-action-button svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .gd4-empty-state-message {
+        text-align: center;
+        padding: 48px 24px;
+        color: var(--muted);
+        font-size: 15px;
+    }
+</style>
+<title>Printer Dashboard v4 - Global Monitoring</title>
+{% endblock %}
+
+{% block content %}
+<div class="gd4-page-header">
+    <h1 class="gd4-page-title">Printer Dashboard v4</h1>
+    
+    <div class="gd4-filters-section">
+        <div class="gd4-search-wrapper">
+            <div class="gd4-search-input-container">
+                <svg class="gd4-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+                <input type="text" class="gd4-search-input" id="searchInput" placeholder="Search printers or Raspberry Pi names">
+            </div>
+        </div>
+
+<div class="gd4-filter-groups-row">
+        <div class="gd4-filter-group">
+            <div class="gd4-filter-group-label">
+                    <span>Printer Status Filter</span>
+                    <svg class="gd4-filter-group-add-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                </div>
+<div class="gd4-filter-group-buttons">
+                <button class="gd4-filter-button active" data-status="all">All</button>
+                <button class="gd4-filter-button" data-status="printing">Printing</button>
+                <button class="gd4-filter-button" data-status="online">Online</button>
+                <button class="gd4-filter-button" data-status="offline">Offline</button>
+                <button class="gd4-filter-button" data-status="error">Error</button>
+            </div>
+        </div>
+
+        <div class="gd4-filter-group">
+            <div class="gd4-filter-group-label">
+                    <span>Printer Tag Filter</span>
+                    <svg class="gd4-filter-group-add-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                </div>
+                <div class="gd4-filter-group-buttons" id="tagFilters">
+                    <button class="gd4-filter-button active" data-tag="all">All</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="gd4-localapi-tabs-row" id="tabsContainer">
+            {% if not items %}
+            <div class="gd4-empty-state-message" style="width: 100%;">No LocalAPI configured. Add a LocalAPI to get started.</div>
+            {% endif %}
+            {% for localapi in items %}
+                {% set localapi_status = localapi.status|default('')|lower %}
+                {% set localapi_status_class = 'online' if localapi_status != 'offline' else 'offline' %}
+                {% set ns = namespace(printer_count=0) %}
+                {% for raspberry in localapi.raspberries %}
+                    {% set ns.printer_count = ns.printer_count + (raspberry.octoprints|length if raspberry.octoprints else 0) %}
+                {% endfor %}
+                
+                <button class="gd4-localapi-tab-button {{ 'active' if loop.first else '' }}" 
+                        data-tab="{{ localapi.localapi_id }}"
+                        data-localapi-id="{{ localapi.localapi_id }}">
+                    <span>{{ localapi.name|default('Unknown LocalAPI') }}</span>
+                    <span style="opacity: 0.8; font-size: 12px;">({{ ns.printer_count }})</span>
+                </button>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="gd4-main-content-container">
+    {% for localapi in items %}
+        {% set localapi_status = localapi.status|default('')|lower %}
+        {% set localapi_status_class = 'online' if localapi_status != 'offline' else 'offline' %}
+        {% set localapi_border_class = 'gd4-status-border-active' if localapi_status in ('printing','cleaning','busy') else ('gd4-status-border-offline' if localapi_status in ('offline','failed','blocked') else 'gd4-status-border-online') %}
+        
+        <div class="gd4-localapi-tab-panel gd4-localapi-tab-content {{ 'active' if loop.first else '' }}" 
+             id="tab-{{ localapi.localapi_id }}"
+             data-localapi-id="{{ localapi.localapi_id }}">
+            
+            {# LocalAPI status + Robot arm - same row, same size as printer cards #}
+            <div class="gd4-localapi-and-arm-row">
+                {# LocalAPI IP status card #}
+                <div class="gd4-localapi-status-card {{ localapi_border_class }}" data-localapi-id="{{ localapi.localapi_id }}">
+                    <div class="gd4-info-card-header">
+                        <h3 class="gd4-info-card-title">
+                            LocalAPI
+                        </h3>
+                        <span class="gd4-status-badge-text" style="background: rgba(255,255,255,0.1);">{{ (localapi.status or 'Unknown')|upper }}</span>
+                    </div>
+                    <div class="gd4-info-card-details">
+                        <span><strong>IP:</strong> {{ localapi.ip|default('—') }}{% if localapi.port %}:{{ localapi.port }}{% endif %}</span>
+                        <span class="gd4-text-muted">Last activity: {{ localapi.last_activity.strftime('%Y-%m-%d %H:%M') if localapi.last_activity else '—' }}</span>
+                    </div>
+                </div>
+
+                {# Robot arm card #}
+                {% set arm = localapi.arms[0] if localapi.arms else none %}
+                {% if arm %}
+                {% set arm_status = (arm.status or '')|lower %}
+                {% set arm_border_class = 'gd4-status-border-active' if arm_status in ('busy',) else ('gd4-status-border-offline' if arm_status in ('offline','failed','blocked') else 'gd4-status-border-online') %}
+                {% endif %}
+                <a {% if arm %}href="/admin/robot_arm_dashboard/{{ localapi.localapi_id }}/{{ arm.arm_id }}"{% endif %} class="gd4-robot-arm-card {{ 'no-arm-configured' if not arm else '' }} {{ arm_border_class if arm else '' }}" 
+                     style="text-decoration: none; color: inherit; display: block;"
+                     data-localapi-id="{{ localapi.localapi_id }}"
+                     data-arm-id="{{ arm.arm_id if arm else '' }}">
+                    <div class="gd4-info-card-header">
+                        <h3 class="gd4-info-card-title">
+                            {% if arm %}
+                            {% set arm_dot_class = 'active' if arm_status in ('busy',) else ('offline' if arm_status in ('offline','failed','blocked') else 'online') %}
+                            <span class="gd4-robot-arm-status-dot {{ arm_dot_class }}"></span>
+                            {% endif %}
+                            Robot Arm
+                        </h3>
+                        {% if arm %}
+                        <span class="gd4-robot-arm-status-badge">{{ (arm.status or 'Unknown')|upper }}</span>
+                        {% endif %}
+                    </div>
+                    {% if arm %}
+                    {% set ns_cleanup = namespace(count=0) %}
+                    {% for r in localapi.raspberries %}
+                        {% for o in (r.octoprints or []) %}
+                            {% for ct in (o.printer.cleanup_tasks or []) %}
+                                {% if (ct.status or '')|lower == 'queued' %}{% set ns_cleanup.count = ns_cleanup.count + 1 %}{% endif %}
+                            {% endfor %}
+                        {% endfor %}
+                    {% endfor %}
+                    <div class="gd4-robot-arm-queued">Cleanup tasks queued: <strong>{{ ns_cleanup.count }}</strong></div>
+                    {% if arm.current_cleanup and arm.current_cleanup.printer %}
+                    <div class="gd4-robot-arm-current-printer">
+                        Cleaning: <strong>{{ arm.current_cleanup.printer.name }}</strong>
+                    </div>
+                    {% else %}
+                    <div class="gd4-robot-arm-current-printer">
+                        Idle
+                    </div>
+                    {% endif %}
+                    {% else %}
+                    <div class="gd4-robot-arm-current-printer">
+                        Not configured
+                    </div>
+                    {% endif %}
+                </a>
+            </div>
+            
+            {% if localapi.raspberries %}
+                {% for raspberry in localapi.raspberries %}
+                    {% set rasp_status = raspberry.status|default('')|lower %}
+                    {% set rasp_status_class = 'online' if rasp_status != 'offline' else 'offline' %}
+                    {% set octo_count = raspberry.octoprints|length if raspberry.octoprints else 0 %}
+                    
+                    <div class="gd4-raspberry-pi-block {{ 'gd4-status-border-offline' if rasp_status_class == 'offline' else 'gd4-status-border-online' }}" 
+                         data-raspberry-id="{{ raspberry.raspberry_id }}">
+                        <div class="gd4-raspberry-pi-block-header">
+                            <h2 class="gd4-raspberry-pi-block-name">
+                                {{ raspberry.name|default('Unknown Raspberry') }}
+                            </h2>
+                            <div class="gd4-raspberry-pi-block-info">
+                                <span class="gd4-raspberry-pi-printer-count">{{ octo_count }} printer{{ 's' if octo_count != 1 else '' }}</span>
+                                <span>{{ raspberry.status|default('Unknown')|upper if raspberry.status else 'UNKNOWN' }}</span>
+                            </div>
+                        </div>
+
+                        <div class="gd4-printer-cards-grid">
+                            {% for octoprint in raspberry.octoprints %}
+                                {% set printer_status = octoprint.printer.status|default('')|lower %}
+                                {% set blocked_reason = octoprint.printer.blocked_reason|default('')|lower %}
+                                {% set is_blocked_cleaning = printer_status == 'blocked' and blocked_reason in ('cleaning','cleanup') %}
+                                {% set octo_status = octoprint.status|default('')|lower %}
+                                {% set is_offline = octo_status == 'offline' or printer_status == 'offline' %}
+                                {% set status_class = 'status-printing' if (printer_status in ('printing','cleaning') or is_blocked_cleaning) else ('status-offline' if is_offline else ('status-error' if (printer_status == 'error' or printer_status == 'failed' or (printer_status == 'blocked' and not is_blocked_cleaning)) else 'status-operational')) %}
+                                {% set status_display = 'PRINTING' if printer_status == 'printing' else ('CLEANING' if (printer_status == 'cleaning' or is_blocked_cleaning) else ('OFFLINE' if is_offline else ('ERROR' if printer_status == 'error' else ('CLEANUP ERROR' if (printer_status == 'blocked' and blocked_reason in ('cleanup_error_1','cleanup_error_2')) else ('BLOCKED' if printer_status == 'blocked' else ('FAILED' if printer_status == 'failed' else (printer_status|upper if printer_status else 'OPERATIONAL'))))))) %}
+                                {% set printer_border_class = 'gd4-status-border-active' if (printer_status in ('printing','cleaning') or is_blocked_cleaning) else ('gd4-status-border-offline' if (is_offline or printer_status == 'error' or printer_status == 'failed' or (printer_status == 'blocked' and not is_blocked_cleaning)) else 'gd4-status-border-online') %}
+                                {% set data_status = 'printing' if (printer_status in ('printing','cleaning') or is_blocked_cleaning) else ('offline' if is_offline else ('error' if (printer_status == 'error' or printer_status == 'failed' or (printer_status == 'blocked' and not is_blocked_cleaning)) else 'online')) %}
+                                {% set ns_jobs = namespace(count=0) %}
+                                {% for q in (octoprint.printer.queues or []) %}
+                                    {% if (q.status or '')|lower in ('queued','pending','blocked') %}{% set ns_jobs.count = ns_jobs.count + 1 %}{% endif %}
+                                {% endfor %}
+                                <a href="/admin/printer_dashboard/{{ octoprint.octoprint_id }}/{{ octoprint.printer.printer_id }}" style="text-decoration: none; color: inherit; display: block;" class="gd4-printer-card {{ printer_border_class }}" 
+                                    data-printer-id="{{ octoprint.printer.printer_id }}" 
+                                    data-octoprint-id="{{ octoprint.octoprint_id }}"
+                                    data-raspberry-id="{{ raspberry.raspberry_id }}"
+                                    data-localapi-id="{{ localapi.localapi_id }}"
+                                    data-status="{{ data_status }}"
+                                    data-printer-name="{{ octoprint.printer.name|lower }}"
+                                    data-raspberry-name="{{ (raspberry.name or '')|lower }}"
+                                    data-tags="{{ [(octoprint.printer.model.name if octoprint.printer.model else '')|lower, (octoprint.spool.filament_color.name if octoprint.spool and octoprint.spool.filament_color else '')|lower, (octoprint.spool.filament_type.name if octoprint.spool and octoprint.spool.filament_type else '')|lower]|join(',') }}">
+                
+                                    <div class="gd4-printer-card-header">
+                                        <h2 class="gd4-printer-card-name">{{ octoprint.printer.name }}</h2>
+                                        <div class="gd4-printer-card-status-col">
+                                            <div class="gd4-printer-status-badge {{ status_class }}">
+                                                <span>{{ status_display }}</span>
+                                            </div>
+                                        <div class="gd4-printer-status-reason" {% if printer_status != 'blocked' or not blocked_reason %}style="display:none"{% endif %}>
+                                            {{ blocked_reason|replace('_', ' ')|upper }}
+                                        </div>
+                                            {% if octoprint.printer.queue_enabled is not false %}
+                                            <div class="gd4-printer-queue-state gd4-printer-queue-state--on">Queue</div>
+                                            {% else %}
+                                            <div class="gd4-printer-queue-state gd4-printer-queue-state--off">Dequeued</div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    <div class="gd4-printer-jobs-queued">Jobs queued: <strong>{{ ns_jobs.count }}</strong></div>
+
+                                    {% set cq = octoprint.printer.current_queue_entry %}
+                                    {% set show_prog = (printer_status in ('printing','cleaning')) %}
+                                    {% set pct = 0 %}
+                                    {% if cq and cq.percentage_done is not none %}
+                                      {% set _pg = cq.percentage_done|float %}
+                                      {% if _pg < 0 %}{% set pct = 0 %}{% elif _pg > 100 %}{% set pct = 100 %}{% else %}{% set pct = _pg %}{% endif %}
+                                    {% endif %}
+                                    {% set cq_fname = (cq.job.file.filename if cq and cq.job and cq.job.file else '') %}
+                                    <div class="gd4-printer-progress-section" {% if not show_prog %}style="display:none"{% endif %}>
+                                      <div class="gd4-printer-progress-text">
+                                        <span class="gd4-printer-progress-pct">{{ pct|round(0) }}%</span>
+                                        {% if cq_fname %}
+                                        <span class="gd4-printer-progress-sep"> · </span>
+                                        <span class="gd4-printer-current-file-name" title="{{ cq_fname }}">{{ cq_fname }}</span>
+                                        {% endif %}
+                                      </div>
+                                      <div class="gd4-printer-progress-bar-track">
+                                        <div class="gd4-printer-progress-bar-fill" data-width="{{ pct|round(0) }}" style="width: {{ pct }}%;"></div>
+                                      </div>
+                                    </div>
+
+                                    <div class="gd4-printer-tags-section">
+                                        <div class="gd4-printer-tags-label">Tags</div>
+                                        <div class="gd4-printer-tags-list">
+                                            {% if octoprint.printer.model %}
+                                            <span class="gd4-printer-tag">{{ octoprint.printer.model.name }}</span>
+                                            {% endif %}
+                                            {% if octoprint.spool and octoprint.spool.filament_type %}
+                                            <span class="gd4-printer-tag">{{ octoprint.spool.filament_type.name }}</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                
+                                    {# Filament spool block under printer #}
+                                    <div class="gd4-filament-spool-block">
+                                        <div class="gd4-filament-spool-label">Filament spool</div>
+                                        <div class="gd4-filament-spool-details">
+                                            {% if octoprint.spool and (octoprint.spool.filament_type or octoprint.spool.filament_color) %}
+                                            <div class="gd4-filament-type-color-box" data-color-name="{{ octoprint.spool.filament_color.name if octoprint.spool and octoprint.spool.filament_color else '' }}">
+                                                <span class="gd4-filament-type-text">{{ octoprint.spool.filament_type.name if octoprint.spool and octoprint.spool.filament_type else '—' }}</span>
+                                                {% if octoprint.spool and octoprint.spool.filament_color %}
+                                                <span class="gd4-filament-color-text">{{ octoprint.spool.filament_color.name }}</span>
+                                                {% endif %}
+                                            </div>
+                                            {% else %}
+                                            <span class="gd4-text-muted">—</span>
+                                            {% endif %}
+                                            <span>
+                                                {% if octoprint.spool and octoprint.spool.filament_grams %}
+                                                    {{ octoprint.spool.filament_grams|int }}g
+                                                {% else %}
+                                                    0g
+                                                {% endif %}
+                                            </span>
+                                            <span class="gd4-text-muted">Depletion: {% if octoprint.spool and octoprint.spool.estimated_filament_depletion_time %}{% if octoprint.spool.estimated_filament_depletion_time.__class__.__name__ in ('datetime', 'date') %}{{ octoprint.spool.estimated_filament_depletion_time.strftime('%Y-%m-%d %H:%M') }}{% else %}{{ (octoprint.spool.estimated_filament_depletion_time|string|replace('T',' '))[:16] }}{% endif %}{% else %}—{% endif %}</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="gd4-printer-card-footer">
+                                        <div class="gd4-printer-card-menu">
+                                            <div class="gd4-printer-card-menu-dot"></div>
+                                            <div class="gd4-printer-card-menu-dot"></div>
+                                            <div class="gd4-printer-card-menu-dot"></div>
+                                        </div>
+                                    </div>
+                                </a>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="gd4-empty-state-message">
+                    No Raspberry Pi devices configured for this LocalAPI.
+                </div>
+            {% endif %}
+        </div>
+    {% endfor %}
+</div>
+
+<script>
+    function formatTime(seconds) {
+        if (!seconds || seconds <= 0) return "0m";
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        if (hours > 0 && minutes > 0) return `${hours}h${minutes}m`;
+        if (hours > 0) return `${hours}h`;
+        return `${minutes}m`;
+    }
+
+    function getFilamentColorHex(colorName) {
+        const name = (colorName || '').toLowerCase();
+        const colorHexMap = { red:'#ef4444', green:'#22c55e', blue:'#3b82f6', yellow:'#eab308', orange:'#f97316', purple:'#8b5cf6', pink:'#ec4899', black:'#1f2937', white:'#f8fafc', gray:'#6b7280', grey:'#6b7280', brown:'#92400e', cyan:'#06b6d4' };
+        return colorHexMap[name] || '#8b5cf6';
+    }
+
+    function textColorForBackground(hex) {
+        const h = (hex || '').replace('#', '');
+        if (h.length !== 6) return '#fff';
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        const y = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        return y > 0.55 ? '#0f172a' : '#fff';
+    }
+
+    function applyFilamentTypeColorBoxes() {
+        document.querySelectorAll('.gd4-filament-type-color-box[data-color-name]').forEach(el => {
+            const raw = el.getAttribute('data-color-name') || '';
+            const hex = raw.trim() ? getFilamentColorHex(raw) : 'rgba(255,255,255,0.12)';
+            const fg = raw.trim() ? textColorForBackground(hex) : 'var(--text)';
+            el.style.background = hex;
+            el.style.color = fg;
+            el.querySelectorAll('.gd4-filament-type-text, .gd4-filament-color-text').forEach(span => {
+                span.style.color = fg;
+            });
+        });
+    }
+
+    function updateTimeDisplays() {
+        document.querySelectorAll('.time-remaining').forEach(el => {
+            const seconds = parseInt(el.getAttribute('data-seconds')) || parseInt(el.textContent) || 0;
+            el.textContent = formatTime(seconds);
+        });
+    }
+
+    // Filter state
+    let currentStatusFilter = 'all';
+    let currentTagFilter = 'all';
+    let searchQuery = '';
+    let tagFiltersInitialized = false;
+
+    function filterPrinters(skipTagUpdate = false) {
+        const cards = document.querySelectorAll('.gd4-printer-card');
+        const blocks = document.querySelectorAll('.gd4-raspberry-pi-block');
+        const allTags = new Set();
+
+        cards.forEach(card => {
+            const status = card.getAttribute('data-status') || '';
+            const name = card.getAttribute('data-printer-name') || '';
+            const raspName = card.getAttribute('data-raspberry-name') || '';
+            const tags = (card.getAttribute('data-tags') || '').split(',').map(t => t.trim()).filter(Boolean);
+            tags.forEach(t => allTags.add(t));
+
+            const statusMatch = currentStatusFilter === 'all' || status === currentStatusFilter;
+            const tagMatch = currentTagFilter === 'all' || tags.includes(currentTagFilter.toLowerCase());
+            const q = searchQuery.toLowerCase();
+            const searchMatch = !searchQuery || name.includes(q) || raspName.includes(q) || tags.some(t => t.includes(q));
+
+            if (statusMatch && tagMatch && searchMatch) {
+                card.classList.remove('hidden');
+            } else {
+                card.classList.add('hidden');
+            }
+        });
+
+        blocks.forEach(block => {
+            const visibleCards = block.querySelectorAll('.gd4-printer-card:not(.hidden)');
+            if (visibleCards.length === 0) {
+                block.classList.add('hidden');
+            } else {
+                block.classList.remove('hidden');
+            }
+        });
+
+        if (!skipTagUpdate) {
+            if (!tagFiltersInitialized) {
+                initializeTagFilters();
+                tagFiltersInitialized = true;
+            } else {
+                addNewTagFilters(Array.from(allTags));
+            }
+        }
+    }
+
+    function initializeTagFilters() {
+        const allTags = new Set();
+        document.querySelectorAll('.gd4-printer-card').forEach(card => {
+            (card.getAttribute('data-tags') || '').split(',').map(t => t.trim()).filter(Boolean).forEach(t => allTags.add(t));
+        });
+        createTagFilterButtons(Array.from(allTags));
+    }
+
+    function addNewTagFilters(newTags) {
+        const container = document.getElementById('tagFilters');
+        const existing = Array.from(container.querySelectorAll('[data-tag]')).map(b => b.getAttribute('data-tag').toLowerCase());
+        newTags.forEach(tag => {
+            const t = tag.toLowerCase();
+            if (!existing.includes(t)) {
+                container.appendChild(createTagButton(tag));
+            }
+        });
+    }
+
+    function createTagFilterButtons(tags) {
+        const container = document.getElementById('tagFilters');
+        container.querySelectorAll('[data-tag]:not([data-tag="all"])').forEach(b => b.remove());
+        tags.forEach(tag => {
+            container.appendChild(createTagButton(tag));
+        });
+    }
+
+    function createTagButton(tag) {
+        const btn = document.createElement('button');
+        btn.className = 'gd4-filter-button' + (currentTagFilter === tag.toLowerCase() ? ' active' : '');
+        btn.setAttribute('data-tag', tag.toLowerCase());
+        btn.textContent = tag.charAt(0).toUpperCase() + tag.slice(1);
+        return btn;
+    }
+
+    document.addEventListener('click', (e) => {
+        const statusBtn = e.target.closest('[data-status]');
+        if (statusBtn && statusBtn.closest('.gd4-filter-group')) {
+            document.querySelectorAll('[data-status]').forEach(b => b.classList.remove('active'));
+            statusBtn.classList.add('active');
+            currentStatusFilter = statusBtn.getAttribute('data-status');
+            filterPrinters();
+            return;
+        }
+        const tagBtn = e.target.closest('[data-tag]');
+        if (tagBtn && tagBtn.closest('#tagFilters')) {
+            document.querySelectorAll('[data-tag]').forEach(b => b.classList.remove('active'));
+            tagBtn.classList.add('active');
+            currentTagFilter = tagBtn.getAttribute('data-tag');
+            filterPrinters();
+        }
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+        searchQuery = e.target.value.toLowerCase();
+        filterPrinters();
+    });
+
+    // Tab switching
+    document.querySelectorAll('.gd4-localapi-tab-button').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tabId = btn.getAttribute('data-tab');
+            document.querySelectorAll('.gd4-localapi-tab-button').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.gd4-localapi-tab-panel').forEach(p => p.classList.remove('active'));
+            btn.classList.add('active');
+            const panel = document.getElementById('tab-' + tabId);
+            if (panel) panel.classList.add('active');
+        });
+    });
+
+    function initializeProgressBars() {
+        document.querySelectorAll('.gd4-printer-progress-bar-fill[data-width]').forEach(bar => {
+            const width = bar.getAttribute('data-width');
+            if (width !== null) bar.style.width = width + '%';
+        });
+    }
+
+    async function updatePrinterData() {
+        try {
+            const response = await fetch('/admin/global_dashboard/get_data');
+            const data = await response.json();
+            if (!data || !Array.isArray(data)) return;
+
+            data.forEach(localapi => {
+                if (!localapi.raspberries || !Array.isArray(localapi.raspberries)) return;
+                
+                localapi.raspberries.forEach(raspberry => {
+                    if (!raspberry.octoprints || !Array.isArray(raspberry.octoprints)) return;
+                    
+                    raspberry.octoprints.forEach(octoprint => {
+                        const card = document.querySelector(`[data-octoprint-id="${octoprint.octoprint_id}"]`);
+                        if (!card) return;
+
+                        const printer = octoprint.printer;
+                        if (!printer) return;
+                        
+                        const nameEl = card.querySelector('.gd4-printer-card-name');
+                        if (nameEl) {
+                            nameEl.textContent = printer.name || 'Unknown Printer';
+                        }
+
+                        // Update printer card border (unified: green=online, red=offline/error, blue=printing)
+                        const status = (printer.status || '').toLowerCase();
+                        const blockedReason = (printer.blocked_reason || '').toLowerCase();
+                        const octoStatus = (octoprint.status || '').toLowerCase();
+                        const isOffline = octoStatus === 'offline' || status === 'offline';
+                        const isBlockedCleaning = status === 'blocked' && (blockedReason === 'cleaning' || blockedReason === 'cleanup');
+                        const isBadState = status === 'error' || status === 'failed' || (status === 'blocked' && !isBlockedCleaning);
+                        card.classList.remove('gd4-status-border-online', 'gd4-status-border-offline', 'gd4-status-border-active');
+                        card.classList.add((status === 'printing' || status === 'cleaning' || isBlockedCleaning) ? 'gd4-status-border-active' : (isOffline || isBadState ? 'gd4-status-border-offline' : 'gd4-status-border-online'));
+
+                        const statusBadge = card.querySelector('.gd4-printer-status-badge');
+                        const statusReason = card.querySelector('.gd4-printer-status-reason');
+                        if (statusBadge) {
+                            statusBadge.classList.remove('status-printing', 'status-operational', 'status-offline', 'status-error');
+                            const statusText = statusBadge.querySelector('span');
+                            const isCleanupError = blockedReason === 'cleanup_error_1' || blockedReason === 'cleanup_error_2';
+                            let dataStatus = 'online';
+                            if (status === 'printing' || status === 'cleaning' || isBlockedCleaning) {
+                                statusBadge.classList.add('status-printing');
+                                statusBadge.style.background = '#3b82f6';
+                                statusBadge.style.color = '#fff';
+                                if (statusText) statusText.textContent = (status === 'cleaning' || isBlockedCleaning ? 'CLEANING' : 'PRINTING');
+                                dataStatus = 'printing';
+                            } else if (isOffline) {
+                                statusBadge.classList.add('status-offline');
+                                statusBadge.style.background = 'var(--err)';
+                                statusBadge.style.color = '#fff';
+                                if (statusText) statusText.textContent = 'OFFLINE';
+                                dataStatus = 'offline';
+                            } else if (isBadState) {
+                                statusBadge.classList.add('status-error');
+                                statusBadge.style.background = 'var(--err)';
+                                statusBadge.style.color = '#fff';
+                                if (statusText) {
+                                    statusText.textContent = isCleanupError ? 'CLEANUP ERROR' : (status === 'blocked' ? 'BLOCKED' : (status === 'failed' ? 'FAILED' : (status === 'error' ? 'ERROR' : 'ERROR')));
+                                }
+                                dataStatus = 'error';
+                            } else {
+                                statusBadge.classList.add('status-operational');
+                                statusBadge.style.background = 'var(--ok)';
+                                statusBadge.style.color = '#08160f';
+                                if (statusText) statusText.textContent = (status || 'OPERATIONAL').toUpperCase();
+                                dataStatus = 'online';
+                            }
+                            card.setAttribute('data-status', dataStatus);
+                            card.setAttribute('data-printer-name', (printer.name || '').toLowerCase());
+                            card.setAttribute('data-raspberry-name', (raspberry.name || '').toLowerCase());
+                        }
+                        if (statusReason) {
+                            const showReason = status === 'blocked' && blockedReason;
+                            if (showReason) {
+                                statusReason.textContent = blockedReason.replace(/_/g, ' ').toUpperCase();
+                                statusReason.style.display = '';
+                            } else {
+                                statusReason.textContent = '';
+                                statusReason.style.display = 'none';
+                            }
+                        }
+
+                        const queueStateEl = card.querySelector('.gd4-printer-queue-state');
+                        if (queueStateEl) {
+                            const qOn = printer.queue_enabled !== false;
+                            queueStateEl.textContent = qOn ? 'Queue' : 'Dequeued';
+                            queueStateEl.classList.remove('gd4-printer-queue-state--on', 'gd4-printer-queue-state--off');
+                            queueStateEl.classList.add(qOn ? 'gd4-printer-queue-state--on' : 'gd4-printer-queue-state--off');
+                        }
+
+                        const jobsQueuedEl = card.querySelector('.gd4-printer-jobs-queued');
+                        if (jobsQueuedEl) {
+                            let jobsCount = 0;
+                            (printer.queues || []).forEach(q => {
+                                if (['queued', 'pending', 'blocked'].includes((q.status || '').toLowerCase())) jobsCount++;
+                            });
+                            jobsQueuedEl.innerHTML = `Jobs queued: <strong>${jobsCount}</strong>`;
+                        }
+
+                        const progSection = card.querySelector('.gd4-printer-progress-section');
+                        if (progSection) {
+                            const st = (printer.status || '').toLowerCase();
+                            const active = st === 'printing' || st === 'cleaning';
+                            const cq = printer.current_queue_entry;
+                            if (!active || !cq) {
+                                progSection.style.display = 'none';
+                            } else {
+                                progSection.style.display = '';
+                                let pct = parseFloat(cq.percentage_done);
+                                if (Number.isNaN(pct)) pct = 0;
+                                pct = Math.max(0, Math.min(100, pct));
+                                const fill = progSection.querySelector('.gd4-printer-progress-bar-fill');
+                                if (fill) {
+                                    fill.setAttribute('data-width', String(Math.round(pct)));
+                                    fill.style.width = pct + '%';
+                                }
+                                const txt = progSection.querySelector('.gd4-printer-progress-text');
+                                if (txt) {
+                                    const fname = (cq.job_filename || '').trim();
+                                    let line = `${Math.round(pct)}%`;
+                                    if (fname) line += ` · ${fname}`;
+                                    const pl = cq.print_time_left;
+                                    if (pl != null && !Number.isNaN(Number(pl))) {
+                                        line += ` · ${formatTime(Number(pl))} left`;
+                                    }
+                                    txt.textContent = line;
+                                }
+                            }
+                        }
+
+                        // Update filament spool block (one colored box: type + color name)
+                        const spoolBlock = card.querySelector('.gd4-filament-spool-block');
+                        if (spoolBlock) {
+                            const spool = octoprint.spool || {};
+                            const detailsEl = spoolBlock.querySelector('.gd4-filament-spool-details');
+                            if (detailsEl) {
+                                const colorName = (spool.filament_color && spool.filament_color.name) ? String(spool.filament_color.name) : '';
+                                const typeName = (spool.filament_type && spool.filament_type.name) ? String(spool.filament_type.name) : '';
+                                const grams = Math.round(spool.filament_grams || 0);
+                                let depletionStr = '';
+                                if (spool.estimated_filament_depletion_time) {
+                                    const d = new Date(spool.estimated_filament_depletion_time);
+                                    const y = d.getFullYear();
+                                    const m = String(d.getMonth() + 1).padStart(2, '0');
+                                    const day = String(d.getDate()).padStart(2, '0');
+                                    const h = String(d.getHours()).padStart(2, '0');
+                                    const min = String(d.getMinutes()).padStart(2, '0');
+                                    depletionStr = `${y}-${m}-${day} ${h}:${min}`;
+                                }
+                                const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+                                const boxAttr = colorName.replace(/"/g, '&quot;');
+                                const typeLine = typeName || '—';
+                                const colorSpan = colorName ? `<span class="gd4-filament-color-text">${esc(colorName)}</span>` : '';
+                                const boxHtml = (typeName || colorName)
+                                    ? `<div class="gd4-filament-type-color-box" data-color-name="${boxAttr}"><span class="gd4-filament-type-text">${esc(typeLine)}</span>${colorSpan}</div>`
+                                    : '<span class="gd4-text-muted">—</span>';
+                                detailsEl.innerHTML = `${boxHtml}<span>${grams}g</span><span class="gd4-text-muted">Depletion: ${depletionStr || '—'}</span>`;
+                            }
+                        }
+
+                        const tags = [];
+                        if (printer.model && printer.model.name) tags.push(printer.model.name.toLowerCase());
+                        if (octoprint.spool && octoprint.spool.filament_color && octoprint.spool.filament_color.name) tags.push(octoprint.spool.filament_color.name.toLowerCase());
+                        if (octoprint.spool && octoprint.spool.filament_type && octoprint.spool.filament_type.name) tags.push(octoprint.spool.filament_type.name.toLowerCase());
+                        card.setAttribute('data-tags', tags.join(','));
+                    });
+
+                    const raspBlock = document.querySelector(`[data-raspberry-id="${raspberry.raspberry_id}"]`);
+                    if (raspBlock) {
+                        const raspStatus = (raspberry.status || '').toLowerCase();
+                        raspBlock.classList.remove('gd4-status-border-online', 'gd4-status-border-offline', 'gd4-status-border-active');
+                        raspBlock.classList.add(raspStatus === 'offline' ? 'gd4-status-border-offline' : 'gd4-status-border-online');
+                        const countEl = raspBlock.querySelector('.gd4-raspberry-pi-printer-count');
+                        if (countEl && raspberry.octoprints) {
+                            const count = raspberry.octoprints.length;
+                            countEl.textContent = `${count} printer${count !== 1 ? 's' : ''}`;
+                        }
+                    }
+                });
+
+                const tabBtn = document.querySelector(`[data-localapi-id="${localapi.localapi_id}"].gd4-localapi-tab-button`);
+                if (tabBtn) {
+                    let totalPrinters = 0;
+                    (localapi.raspberries || []).forEach(r => { totalPrinters += (r.octoprints || []).length; });
+                    const countSpan = tabBtn.querySelector('span:last-child');
+                    if (countSpan) countSpan.textContent = `(${totalPrinters})`;
+                }
+
+                // Update LocalAPI status card
+                const statusCard = document.querySelector(`.gd4-localapi-status-card[data-localapi-id="${localapi.localapi_id}"]`);
+                if (statusCard) {
+                    const localapiStatus = (localapi.status || '').toLowerCase();
+                    const isLocalapiActive = ['printing', 'cleaning', 'busy'].includes(localapiStatus);
+                    const isLocalapiOffline = ['offline', 'failed', 'blocked'].includes(localapiStatus);
+                    statusCard.classList.remove('gd4-status-border-online', 'gd4-status-border-offline', 'gd4-status-border-active');
+                    statusCard.classList.add(isLocalapiActive ? 'gd4-status-border-active' : (isLocalapiOffline ? 'gd4-status-border-offline' : 'gd4-status-border-online'));
+                    const badge = statusCard.querySelector('.gd4-status-badge-text');
+                    const infoSpans = statusCard.querySelectorAll('.gd4-info-card-details span');
+                    if (badge) badge.textContent = (localapi.status || 'Unknown').toUpperCase();
+                    if (infoSpans.length >= 1) {
+                        const ipPort = localapi.port ? `${localapi.ip || '—'}:${localapi.port}` : (localapi.ip || '—');
+                        infoSpans[0].innerHTML = `<strong>IP:</strong> ${ipPort}`;
+                    }
+                    if (infoSpans.length >= 2) {
+                        const lastAct = localapi.last_activity ? String(localapi.last_activity).slice(0, 19) : '—';
+                        infoSpans[1].textContent = 'Last activity: ' + lastAct;
+                    }
+                }
+
+                // Update robot arm box
+                const armBox = document.querySelector(`.gd4-robot-arm-card[data-localapi-id="${localapi.localapi_id}"]`);
+                if (armBox) {
+                    const arm = (localapi.arms || [])[0];
+                    if (arm) {
+                        armBox.classList.remove('no-arm-configured');
+                        const status = (arm.status || '').toLowerCase();
+                        armBox.classList.remove('gd4-status-border-online', 'gd4-status-border-offline', 'gd4-status-border-active');
+                        armBox.classList.add(status === 'busy' ? 'gd4-status-border-active' : (status === 'offline' || status === 'failed' || status === 'blocked' ? 'gd4-status-border-offline' : 'gd4-status-border-online'));
+                        const statusEl = armBox.querySelector('.gd4-robot-arm-status-badge');
+                        const cleaningEl = armBox.querySelector('.gd4-robot-arm-current-printer');
+                        const queuedEl = armBox.querySelector('.gd4-robot-arm-queued');
+                        const dotEl = armBox.querySelector('.gd4-robot-arm-status-dot');
+                        if (statusEl) statusEl.textContent = (arm.status || 'Unknown').toUpperCase();
+                        if (dotEl) {
+                            dotEl.classList.remove('online', 'offline', 'active');
+                            dotEl.classList.add(status === 'busy' ? 'active' : (status === 'offline' || status === 'failed' || status === 'blocked' ? 'offline' : 'online'));
+                        }
+                        if (cleaningEl) {
+                            const cleanup = arm.current_cleanup;
+                            const printerName = cleanup && cleanup.printer && cleanup.printer.name ? cleanup.printer.name : null;
+                            cleaningEl.innerHTML = printerName ? `Cleaning: <strong>${printerName}</strong>` : 'Idle';
+                        }
+                        if (queuedEl) {
+                            let cleanupCount = 0;
+                            (localapi.raspberries || []).forEach(r => {
+                                (r.octoprints || []).forEach(o => {
+                                    (o.printer?.cleanup_tasks || []).forEach(ct => {
+                                        if ((ct.status || '').toLowerCase() === 'queued') cleanupCount++;
+                                    });
+                                });
+                            });
+                            queuedEl.innerHTML = `Cleanup tasks queued: <strong>${cleanupCount}</strong>`;
+                        }
+                    }
+                }
+            });
+
+            applyFilamentTypeColorBoxes();
+            updateTimeDisplays();
+            filterPrinters(true);
+        } catch (error) {
+            console.error('Error updating printer data:', error);
+        }
+    }
+
+    initializeProgressBars();
+    updateTimeDisplays();
+    applyFilamentTypeColorBoxes();
+    filterPrinters();
+    updatePrinterData();
+    setInterval(() => {
+        if (document.hidden) return;
+        updatePrinterData();
+    }, 1000);
+</script>
+{% endblock %}

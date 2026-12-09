@@ -1,0 +1,759 @@
+
+# App Specific
+from common.backend_common.flow_log import _B, _G, _Y, _E, _C, _M, _R
+
+import utils.localapi_functions_Q as LOCALFNCT_Q
+import utils.database_functions_Q as DBFNCT_Q
+from config import UPLOAD_DIR, get_httpx_client, LOCAL_TZ, TIME_PREHEAT ,TIME_ROBOT_ARM, FILAMENT_DELTA_GRAMS
+
+# Custom Common 
+from common.backend_common.tables import Queue, Job, Printer, OctoPrintAPI, FilamentSpool, JobStatus, QueueStatus
+import common.backend_common.database_functions as COMMONFNCT_Q
+
+# PIP libs
+
+import os
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update
+from datetime import datetime, timedelta
+
+
+
+# ============================================================================
+# BEGIN V1_2 REVIEWED 
+# ============================================================================
+
+# ============================================================================
+# END V1_2 REVIEWED 
+# ============================================================================
+
+# ============================================================================
+# STEP 1
+# ============================================================================
+async def check_job_expiration(job_id:int, db_session: AsyncSession):
+    # 1. Get job row from job id
+    # If date expired, return True
+    job_row = await DBFNCT_Q.get_job_row(job_id, db_session)
+    if job_row is None:
+        return False
+    if job_row.job_accepted_expires is None:
+        return False
+    now_naive = datetime.now(LOCAL_TZ).replace(tzinfo=None)
+    
+    #print(f"now_naive: {now_naive}")
+    #print(f"job expired: {job_row.job_accepted_expires}")
+    if job_row.job_accepted_expires < now_naive:
+
+        return True
+    return False
+
+async def queue_job_temp(job_id:int, db_session: AsyncSession):
+   # 0. Verify job exists
+    job_row = await DBFNCT_Q.get_job_row(job_id, db_session)
+    if job_row is None:
+        return None
+    
+    # 1. Get suitable printers from job row
+    suitable_printers = await DBFNCT_Q.get_suitable_printers(job_id, db_session)
+    if not suitable_printers:
+        return None
+    
+    # 2. Get the printer with the soonest availability
+    suitable_printer = suitable_printers[0]
+    print(f"{_C}[Queue]{_R} queue_job_temp: suitable printer_id={suitable_printer.printer_id} end_queue={suitable_printer.end_queue}")
+    if suitable_printer is None:
+        return None
+
+    # 3. Create temporary queue row. status = "pending"
+    queue_row = await DBFNCT_Q.create_temporary_queue_row(job_row, 
+                                                          suitable_printer, 
+                                                          db_session)
+    if queue_row is None:
+        return None
+    print(f"{_G}[OK]{_R} {_M}[Queue]{_R} queue_job_temp: queue_row created | queue_id={queue_row.queue_id} position={queue_row.position}")
+    return queue_row
+
+async def queue_job_finalize(job_id:int, db_session: AsyncSession):
+    
+    # 1. Change queue status to "queued"
+    # 2. Change job status to "queued"
+    # Change job expired    
+    # 1. Get queue row from job id
+    queue_row = await DBFNCT_Q.get_queue_row_from_job_id(job_id, db_session)
+    #print(f"queue_row: {queue_row}")
+    if queue_row is None:
+        return None, None, None
+    
+    # 2. Confirm the queue job
+    response = await DBFNCT_Q.confirm_queue_job(queue_row.queue_id, db_session)
+    #print(f"response: {response}")
+    if not response:
+        return None, None, None
+    
+    # 3. Get job row from job id
+    job_row = await COMMONFNCT_Q.get_job_row(job_id,db_session)
+    if job_row is None:
+        return None, None, None
+    
+    # 4. Get printer row from queue
+    printer_row = await COMMONFNCT_Q.get_printer_row(queue_row.printer_id, db_session)
+    if printer_row is None:
+        return None, None, None
+    
+    return queue_row, job_row, printer_row
+# ============================================================================
+# STEP 2
+# ============================================================================
+
+
+async def step2_init_print(queue_row: Queue, printer_row: Printer, job_row: Job, db_session: AsyncSession):
+    """
+    Get printer status and 
+    """
+    # 0. Get localapi data for api request
+    localapi_data = await COMMONFNCT_Q.fetch_apirequestdata_to_localapi_from_octoprint_id(queue_row.octoprint_id, db_session)
+    if localapi_data is None:
+        return None, {"message": "Failed to get localapi data"}
+    localapi_ip, localapi_port = localapi_data["localapi_ip"], localapi_data["localapi_port"]
+    
+    # 1. Verify printer status and filament grams  
+    ready, data = await verify_printer_status_and_filament_grams(localapi_ip, localapi_port, printer_row.octoprint_id, db_session)
+    # 1.1 Get filament spool
+    if ready:
+        print("Printer status and filament good")
+        print("Remaining filament after job", data["remaining_filament_after_job"])
+    else:
+        print("Printer status or filament not good")
+        print("Message", data["message"])
+        return None, {"message": "Printer status or filament not good"}
+        
+    
+    
+    
+
+async def verify_printer_status_and_filament_grams(localapi_ip: str, localapi_port: int, octoprint_id: int, job_row: Job, db_session: AsyncSession):
+    # 0. Get spool row from octoprint id
+    spool_row = await COMMONFNCT_Q.get_spool_by_octoprint_id(octoprint_id, db_session)
+    if spool_row is None:
+        return None, {"message": "No filament spool found"}
+    
+    # 0.1 Verify if spool is plugin actif or not
+    
+    # 1.2 Get printer status and filament grams
+    if spool_row.plugin_actif is False:
+        printer_status, filament = await LOCALFNCT_Q.get_printer_status_filament_grams(localapi_ip, localapi_port, octoprint_id, 1, db_session)
+    elif spool_row.plugin_actif is True:
+        printer_status, filament = await LOCALFNCT_Q.get_printer_status_filament_grams(localapi_ip, localapi_port, octoprint_id, 2, db_session)
+        filament = spool_row.filament_grams
+    
+    print("filament", filament)
+    print("printer_status", printer_status)
+    res = check_printer_status_and_filament_grams(printer_status, filament)
+    
+    def check_printer_status_and_filament_grams(printer_status: str, filament: int):
+        # Verfies if printer status good and enough filament for job
+        if (printer_status == "online") and (filament > FILAMENT_DELTA_GRAMS + job_row.filament_grams):
+            return True ,{"message": "Printer status and filament good", "remaining_filament_after_job": filament - job_row.filament_grams}  
+        else:
+            delta_filament = filament -  job_row.filament_grams
+            return False, {"message": "Printer status or filament not good"}  
+  
+    return res  
+
+"""async def job_printable(octoprint_id:int, job_row: Job, db_session: AsyncSession):
+    # Function gets from Localapi the filament status and the printer status
+    
+    # A. Get plugin actif or not
+    spool_row = await COMMONFNCT_Q.get_spool_by_octoprint_id(octoprint_id, db_session)
+    if spool_row.plugin_actif is False:
+        print("Spool plugin is not active")
+        mode = 1
+    elif spool_row.plugin_actif is True:
+        print("Spool plugin is active")
+        mode = 2
+    else:
+        print("Wrong spool plugin actif value")
+    
+    # B. Get data from Localapi
+    # B.1 Get localapi data for api request
+    localapi_data = await COMMONFNCT_Q.fetch_apirequestdata_to_localapi_from_octoprint_id(octoprint_id, db_session)           
+    if localapi_data is None:
+        pass
+    localapi_ip, localapi_port = localapi_data["localapi_ip"], localapi_data["localapi_port"]
+    #B.2 Get printer status and filament grams
+    result_check_print_job_initiation = await LOCALFNCT_Q.check_print_job_initiation(localapi_ip, localapi_port, octoprint_id, mode)
+
+    
+    # B.3 Check if status of and enough filament for job
+    print("result_check_print_job_initiation", result_check_print_job_initiation)
+    
+    if not result_check_print_job_initiation or not isinstance(result_check_print_job_initiation, dict) or "status" not in result_check_print_job_initiation:
+        return {"status": "printer_offline", "error": "Failed to get printer status from LocalAPI", "job_filament_grams": job_row.filament_grams, "filament_grams_ref": filament_grams_ref}
+    
+    printer_status = result_check_print_job_initiation["status"]
+    plugin_filament_grams = result_check_print_job_initiation.get("filament_grams", 0)
+    
+
+    if printer_status == "online":
+        print("Printer online")
+        if mode == 1:
+            filament_grams_ref = spool_row.filament_grams
+            # Check if enough filament for job from DB
+            if job_row.filament_grams + FILAMENT_DELTA_GRAMS < ( filament_grams_ref ):
+                print("Can start printing")
+                return {"status": "can_start_printing", "error": None, "job_filament_grams": job_row.filament_grams, "filament_grams_ref": filament_grams_ref}
+            else:
+                return {"status": "not_enough_filament", "error": "Not enough filament via DB", "job_filament_grams": job_row.filament_grams, "filament_grams_ref": filament_grams_ref}
+                print("NEED HUMAN INTERVENTIAN TO CHANGE FILAMENT")
+        elif mode == 2:
+            filament_grams_ref = plugin_filament_grams
+            # Check if enough filament for job via plugin
+            if (job_row.filament_grams + FILAMENT_DELTA_GRAMS < ( filament_grams_ref )) :
+                print("Can start printing")
+                return {"status": "can_start_printing", "error": None, "job_filament_grams": job_row.filament_grams, "filament_grams_ref": filament_grams_ref}
+            else:
+                return {"status": "not_enough_filament", "error": "Not enough filament via plugin", "job_filament_grams": job_row.filament_grams, "filament_grams_ref": filament_grams_ref}
+    else: 
+        print("Printer offline")
+        return {"status": "printer_offline", "error": "Printer offline", "job_filament_grams": job_row.filament_grams, "filament_grams_ref": filament_grams_ref}
+"""
+
+
+# ============================================================================
+# STEP 3
+# ============================================================================
+async def recalculate_important_metrics_for_queue(
+    queue_row: Queue,
+    baseline_time: datetime,
+    position: int,
+    db_session: AsyncSession,
+) -> datetime | None:
+    """
+    Recalculate position, estimated_start, estimated_finish for a single queue row.
+    Returns the new estimated_finish for use as baseline for the next job.
+    """
+    if queue_row.estimated_start is None or queue_row.estimated_finish is None:
+        return None
+    duration = queue_row.estimated_finish - queue_row.estimated_start
+    new_start = baseline_time
+    new_finish = new_start + duration
+    await db_session.execute(
+        update(Queue)
+        .where(Queue.queue_id == queue_row.queue_id)
+        .values(
+            position=position,
+            estimated_start=new_start,
+            estimated_finish=new_finish,
+        )
+    )
+    return new_finish
+
+
+async def recalculate_filament_depletion_time(printer_id: int, db_session: AsyncSession) -> None:
+    """
+    Recompute the filament spool's estimated_filament_depletion_time for the given printer.
+    Uses cumulative filament usage of queued jobs (matching spool type/color) ordered by estimated_start.
+    """
+    stmt_spool = (
+        select(FilamentSpool)
+        .join(OctoPrintAPI, FilamentSpool.octoprint_id == OctoPrintAPI.octoprint_id)
+        .join(Printer, OctoPrintAPI.octoprint_id == Printer.octoprint_id)
+        .where(Printer.printer_id == printer_id)
+    )
+    res_spool = await db_session.execute(stmt_spool)
+    spool = res_spool.scalar_one_or_none()
+    if spool is None:
+        return
+
+    stmt_jobs = (
+        select(Queue, Job)
+        .join(Job, Queue.job_id == Job.job_id)
+        .where(Queue.printer_id == printer_id)
+        .where(Job.filament_type_id == spool.filament_type_id)
+        .where(Job.filament_color_id == spool.filament_color_id)
+        .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+        .where(Job.status.in_([JobStatus.QUEUED, JobStatus.PRINTING]))
+        .order_by(Queue.estimated_start.asc())
+    )
+    res_jobs = await db_session.execute(stmt_jobs)
+    rows = res_jobs.all()
+
+    remaining_grams = float(spool.filament_grams or 0)
+    depletion_time = None
+    for queue_row_item, job_row_item in rows:
+        job_grams = float(job_row_item.filament_grams or 0)
+        remaining_grams -= job_grams
+        if remaining_grams <= 0 and queue_row_item.estimated_finish is not None:
+            depletion_time = queue_row_item.estimated_finish
+            break
+
+    await db_session.execute(
+        update(FilamentSpool)
+        .where(FilamentSpool.filament_spool_id == spool.filament_spool_id)
+        .values(estimated_filament_depletion_time=depletion_time)
+    )
+
+
+async def recalculate_important_metrics(printer_id: int, db_session: AsyncSession) -> None:
+    """
+    Recalculate for a printer the important metrics:
+    1. For each queue row: position, estimated_start, estimated_finish (chained by duration)
+    2. Printer end_queue = max estimated_finish of all queued jobs
+    3. Filament spool estimated_filament_depletion_time
+    """
+    stmt = (
+        select(Queue)
+        .join(Job, Queue.job_id == Job.job_id)
+        .where(Queue.printer_id == printer_id)
+        .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+        .where(Job.status.in_([JobStatus.QUEUED, JobStatus.PRINTING]))
+        .order_by(Queue.estimated_start.asc())
+    )
+    res = await db_session.execute(stmt)
+    queue_rows = list(res.scalars().all())
+    if not queue_rows:
+        await db_session.execute(
+            update(Printer).where(Printer.printer_id == printer_id).values(end_queue=None)
+        )
+        await recalculate_filament_depletion_time(printer_id, db_session)
+        await db_session.commit()
+        return
+
+    baseline_time = datetime.now(LOCAL_TZ).replace(tzinfo=None)
+    max_finish = None
+    for position, queue_row in enumerate(queue_rows, start=1):
+        next_baseline = await recalculate_important_metrics_for_queue(
+            queue_row, baseline_time, position, db_session
+        )
+        if next_baseline is not None:
+            baseline_time = next_baseline
+            max_finish = next_baseline
+
+    await db_session.execute(
+        update(Printer).where(Printer.printer_id == printer_id).values(end_queue=max_finish)
+    )
+
+    await recalculate_filament_depletion_time(printer_id, db_session)
+    await db_session.commit()
+
+
+async def recalculate_printer_queue_metrics(cleanup_id: int, db_session: AsyncSession) -> None:
+    """Delegate to database layer: recalc queue positions, end_queue, filament depletion."""
+    await DBFNCT_Q.recalculate_printer_queue_metrics(cleanup_id, db_session)
+
+
+async def delete_folder_file(job_id:int, db_session: AsyncSession):
+    # deletes the file and folder from the /uploads directory
+    pass
+
+
+
+
+async def get_file(job_id:int, db_session: AsyncSession):
+    # GEt GCODE FILE FROM /uploads directory
+    # 1. Get job row from job id
+    job_row = await DBFNCT_Q.get_job_row(job_id, db_session)
+    if job_row is None:
+        return None, None
+    # 2. Get file from job row
+    file_row = await DBFNCT_Q.get_file_by_id(job_row.file_id, db_session)
+    if file_row is None:
+        return None, None
+    # 3. Get file path
+    file_path = os.path.join(UPLOAD_DIR, file_row.path, file_row.filename.replace(".stl", ".gcode"))
+    if not os.path.exists(file_path):
+        return None, None
+    # 4. Get file contents
+    with open(file_path, "rb") as f:
+        file_contents = f.read()
+    return file_path, file_contents
+
+
+
+
+
+
+ 
+
+
+async def update_printer_and_filament_on_job_queued(
+    db_session: AsyncSession,
+    printer_id: int,
+    queue_row: Queue,
+    job_row: Job,
+) -> None:
+    """
+    Update printer.end_queue and filament spool's estimated_filament_depletion_time
+    when a new job is queued (status PENDING/QUEUED in queue).
+
+    - Printer end_queue: set to the max estimated_finish of all queued jobs for this printer.
+    - Filament depletion: compute when the spool will run out based on cumulative filament
+      usage of queued jobs, ordered by estimated_start.
+    """
+    # 1. Update printer.end_queue = max estimated_finish of all queued jobs for this printer
+    stmt_max_finish = (
+        select(Queue.estimated_finish)
+        .join(Job, Queue.job_id == Job.job_id)
+        .where(Queue.printer_id == printer_id)
+        .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+        .where(Job.status.in_([JobStatus.QUEUED, JobStatus.PRINTING]))
+        .order_by(Queue.estimated_finish.desc())
+        .limit(1)
+    )
+    res = await db_session.execute(stmt_max_finish)
+    max_finish = res.scalar_one_or_none()
+    if max_finish is not None:
+        await db_session.execute(
+            update(Printer).where(Printer.printer_id == printer_id).values(end_queue=max_finish)
+        )
+
+    # 2. Get filament spool for this printer (via OctoPrintAPI)
+    stmt_spool = (
+        select(FilamentSpool)
+        .join(OctoPrintAPI, FilamentSpool.octoprint_id == OctoPrintAPI.octoprint_id)
+        .join(Printer, OctoPrintAPI.octoprint_id == Printer.octoprint_id)
+        .where(Printer.printer_id == printer_id)
+    )
+    res_spool = await db_session.execute(stmt_spool)
+    spool = res_spool.scalar_one_or_none()
+    if spool is None:
+        await db_session.commit()
+        return
+
+    # 3. Get all queued jobs for this printer that use this spool, ordered by estimated_start
+    stmt_jobs = (
+        select(Queue, Job)
+        .join(Job, Queue.job_id == Job.job_id)
+        .where(Queue.printer_id == printer_id)
+        .where(Job.filament_type_id == spool.filament_type_id)
+        .where(Job.filament_color_id == spool.filament_color_id)
+        .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+        .where(Job.status.in_([JobStatus.QUEUED, JobStatus.PRINTING]))
+        .order_by(Queue.estimated_start.asc())
+    )
+    res_jobs = await db_session.execute(stmt_jobs)
+    rows = res_jobs.all()
+
+    # 4. Cumulative filament usage: find when spool runs out
+    remaining_grams = float(spool.filament_grams or 0)
+    depletion_time = None
+    for queue_row_item, job_row_item in rows:
+        job_grams = float(job_row_item.filament_grams or 0)
+        remaining_grams -= job_grams
+        if remaining_grams <= 0 and queue_row_item.estimated_finish is not None:
+            depletion_time = queue_row_item.estimated_finish
+            break
+
+    await db_session.execute(
+        update(FilamentSpool)
+        .where(FilamentSpool.filament_spool_id == spool.filament_spool_id)
+        .values(estimated_filament_depletion_time=depletion_time)
+    )
+    await db_session.commit()
+
+
+
+
+
+async def get_next_job_of_printer(printer_id:int,db_session:AsyncSession):
+        # Get next pending job in queue for this printer
+        stmt = (
+                select(Job)
+                .join(Queue, Queue.job_id == Job.job_id)
+                .where(Queue.printer_id == printer_id)
+                .where(Job.status == JobStatus.QUEUED)
+                .where(Queue.status == QueueStatus.PENDING)
+                .order_by(Queue.estimated_start.asc())
+                .limit(1)
+        )
+
+        result = await db_session.execute(stmt)
+        next_job = result.scalar_one_or_none()
+        return next_job
+
+
+async def set_current_job(db_session: AsyncSession, next_job: Job) -> bool:
+        """
+        Assign the provided Job as the current job for its queued printer.
+        - Find the printer from the Queue row for this job
+        - Update that Printer.job_id = next_job.job_id
+        - Commit and return True if updated, False otherwise
+        """
+        if next_job is None:
+            return False
+
+        upd_queue = (
+            update(Queue)
+            .where(Queue.job_id == next_job.job_id)
+            .values(status=QueueStatus.PRINTING, real_start=datetime.now(LOCAL_TZ).replace(tzinfo=None))
+        )
+        upd_res = await db_session.execute(upd_queue)
+        if upd_res.rowcount == 0:
+            return False
+        await db_session.execute(
+            update(Job).where(Job.job_id == next_job.job_id).values(status=JobStatus.PRINTING)
+        )
+        await db_session.commit()
+        return True
+
+
+async def rearrange_queue_times_for_printer(db_session: AsyncSession, printer_id: int) -> None:
+        """
+        Recompute and update the estimated start/finish datetimes for all queued jobs
+        on the specified printer. This should be called after a job completes and the
+        robot arm has cleared the bed, in case the actual completion time differed
+        from prior estimates.
+
+        Strategy:
+            pass
+        - Take now (naive, to match stored datetimes) as the new baseline.
+        - Fetch all Jobs with status 'queued' for this printer ordered by current
+          estimated_start_datetime.
+        - For each, preserve its original duration (finish - start) and chain them
+          sequentially starting from the baseline.
+        - Update the printer's end_queue to the last new finish.
+        """
+        # Establish naive "now" to stay consistent with existing stored datetimes
+        baseline_time = datetime.now(LOCAL_TZ).replace(tzinfo=None)
+
+        # Get queued jobs for this printer ordered by current planned start
+        q_stmt = (
+                select(Queue)
+                .join(Job, Job.job_id == Queue.job_id)
+                .where(Queue.printer_id == printer_id)
+                .where(Job.status == JobStatus.QUEUED)
+                .where(Queue.status == QueueStatus.PENDING)
+                .order_by(Queue.estimated_start.asc())
+        )
+
+        res = await db_session.execute(q_stmt)
+        queue_rows: list[Queue] = list(res.scalars().all())
+
+        last_finish: datetime | None = None
+
+        for row in queue_rows:
+            if row.estimated_start is None or row.estimated_finish is None:
+                # If any row lacks estimates, skip safe-guardedly
+                continue
+
+            duration: timedelta = row.estimated_finish - row.estimated_start
+            new_start = baseline_time if baseline_time is not None else row.estimated_start
+            new_finish = new_start + duration
+
+            upd_stmt = (
+                    update(Queue)
+                    .where(Queue.printer_id == printer_id)
+                    .where(Queue.job_id == row.job_id)
+                    .values(
+                        estimated_start=new_start,
+                        estimated_finish=new_finish,
+                    )
+            )
+            await db_session.execute(upd_stmt)
+
+            baseline_time = new_finish
+            last_finish = new_finish
+
+        if last_finish is not None:
+            upd_printer = (
+                    update(Printer)
+                    .where(Printer.printer_id == printer_id)
+                    .values(end_queue=last_finish)
+            )
+            await db_session.execute(upd_printer)
+
+        await db_session.commit()
+
+
+
+async def update_printer_and_filament_on_job_cancelled(
+    db_session: AsyncSession,
+    printer_id: int,
+) -> None:
+    """
+    Recompute printer.end_queue and filament spool's estimated_filament_depletion_time
+    when a job is cancelled. Call this AFTER the job and queue row have been deleted.
+
+    - Printer end_queue: same logic as rearrange_queue_times_for_printer - chain remaining
+      PENDING jobs and set end_queue to the last finish (or None if no jobs left).
+    - Filament depletion: recompute based on remaining queued jobs.
+    """
+    # 1. Recompute printer end_queue from remaining PENDING jobs (like rearrange_queue_times_for_printer)
+    baseline_time = datetime.now(LOCAL_TZ).replace(tzinfo=None)
+    q_stmt = (
+        select(Queue)
+        .join(Job, Queue.job_id == Job.job_id)
+        .where(Queue.printer_id == printer_id)
+        .where(Job.status == JobStatus.QUEUED)
+        .where(Queue.status == QueueStatus.PENDING)
+        .order_by(Queue.estimated_start.asc())
+    )
+    res = await db_session.execute(q_stmt)
+    queue_rows = list(res.scalars().all())
+
+    last_finish = None
+    for row in queue_rows:
+        if row.estimated_start is None or row.estimated_finish is None:
+            continue
+        duration = row.estimated_finish - row.estimated_start
+        new_start = baseline_time if last_finish is None else last_finish
+        new_finish = new_start + duration
+        await db_session.execute(
+            update(Queue)
+            .where(Queue.printer_id == printer_id)
+            .where(Queue.job_id == row.job_id)
+            .values(estimated_start=new_start, estimated_finish=new_finish)
+        )
+        last_finish = new_finish
+
+    await db_session.execute(
+        update(Printer).where(Printer.printer_id == printer_id).values(end_queue=last_finish)
+    )
+
+    # 2. Recompute filament depletion for this printer's spool
+    stmt_spool = (
+        select(FilamentSpool)
+        .join(OctoPrintAPI, FilamentSpool.octoprint_id == OctoPrintAPI.octoprint_id)
+        .join(Printer, OctoPrintAPI.octoprint_id == Printer.octoprint_id)
+        .where(Printer.printer_id == printer_id)
+    )
+    res_spool = await db_session.execute(stmt_spool)
+    spool = res_spool.scalar_one_or_none()
+    if spool is None:
+        await db_session.commit()
+        return
+
+    stmt_jobs = (
+        select(Queue, Job)
+        .join(Job, Queue.job_id == Job.job_id)
+        .where(Queue.printer_id == printer_id)
+        .where(Job.filament_type_id == spool.filament_type_id)
+        .where(Job.filament_color_id == spool.filament_color_id)
+        .where(Queue.status.in_([QueueStatus.PENDING, QueueStatus.QUEUED, QueueStatus.PRINTING]))
+        .where(Job.status.in_([JobStatus.QUEUED, JobStatus.PRINTING]))
+        .order_by(Queue.estimated_start.asc())
+    )
+    res_jobs = await db_session.execute(stmt_jobs)
+    rows = res_jobs.all()
+
+    remaining_grams = float(spool.filament_grams or 0)
+    depletion_time = None
+    for queue_row_item, job_row_item in rows:
+        job_grams = float(job_row_item.filament_grams or 0)
+        remaining_grams -= job_grams
+        if remaining_grams <= 0 and queue_row_item.estimated_finish is not None:
+            depletion_time = queue_row_item.estimated_finish
+            break
+
+    await db_session.execute(
+        update(FilamentSpool)
+        .where(FilamentSpool.filament_spool_id == spool.filament_spool_id)
+        .values(estimated_filament_depletion_time=depletion_time)
+    )
+    await db_session.commit()
+
+
+"""async def queue_job(job_id:int, db_session: AsyncSession):
+
+    # 1. Select the Job data
+    job_row = await DBFNCT_Q.get_job_row(job_id,db_session)
+
+    # 2. Get suitable printer
+    suitable_printers = await DBFNCT_Q.get_suitable_printer(job_id,db_session)
+    if not suitable_printers:
+        return None, None, None
+    suitable_printer = suitable_printers[0] # take the first printer
+    
+    # 3. Queue job to suitable printer
+    queue_row, job_row, printer_row = await queue_job_to_printer(db_session, suitable_printer, job_row)
+
+
+    return queue_row, job_row, printer_row
+"""
+
+"""async def queue_job_to_printer(db_session: AsyncSession, suitable_printer: Printer, job_row : Job):
+
+    # 1. Pre-Data for queueing + change timezone to local
+    now = datetime.now(tz =LOCAL_TZ)
+    now_changed = now.replace(tzinfo=None)
+
+    # 1.1 Convert estimate time to print job into minutes
+    total_minutes = int((job_row.estimated_print_time_s or 0) // 60)
+    total_time_delta = TIME_PREHEAT + total_minutes + TIME_ROBOT_ARM
+
+    # 2. Checks if printer is idle: If it is idle, we can start the job immediately. If not, we need to wait for the printer to be idle.
+    can_start_now = (suitable_printer.end_queue is None) or (suitable_printer.end_queue <= now_changed)
+    
+    
+    if can_start_now:
+        start_time = now_changed
+        new_end_queue = now_changed + timedelta(minutes = total_time_delta)
+    else:
+        start_time = suitable_printer.end_queue
+        new_end_queue = suitable_printer.end_queue + timedelta(minutes = total_time_delta)
+        
+        
+    # 3. Queue insertion
+    # 3.1 Insert job in queue
+    pos_stmt = select(Queue.position).where(Queue.printer_id == suitable_printer.printer_id).order_by(Queue.position.desc()).limit(1)
+    pos_result = await db_session.execute(pos_stmt)
+    current_last_position = pos_result.scalar_one_or_none()
+    next_position = int(current_last_position or 0) + 1
+
+    initial_queue_status = QueueStatus.PRINTING if can_start_now else QueueStatus.PENDING
+    initial_job_status = JobStatus.PRINTING if can_start_now else JobStatus.QUEUED
+
+    stmt = (insert(Queue)
+            .values(
+                job_id=job_row.job_id,
+                printer_id=suitable_printer.printer_id,
+                position=next_position,
+                status=initial_queue_status,
+                estimated_start=start_time,
+                estimated_finish=new_end_queue,
+                percentage_done=0.0,
+            ).returning(Queue))
+    queue_insert_result = await db_session.execute(stmt)
+    updated_queue_row = queue_insert_result.scalar_one()
+    
+    # 3.2 Update job row
+    stmt_update = (
+        update(Job)
+        .where(Job.job_id == job_row.job_id)
+        .values(status=initial_job_status)
+        .returning(Job)
+    )
+    res = await db_session.execute(stmt_update)
+    updated_job_row = res.scalar_one()
+    
+    # 3.3 Update printer row
+    stmt_update_printer = (
+        update(Printer)
+        .where(Printer.printer_id == suitable_printer.printer_id)
+        .values(end_queue=new_end_queue)
+        .returning(Printer)
+    )
+    res = await db_session.execute(stmt_update_printer)
+    updated_printer_row = res.scalar_one()
+
+    # 4. Commit changes
+    await db_session.commit()
+    
+    if can_start_now:
+        # send job to the printer
+        # 5. Send data to localapi
+        localapi_ip_port_printer_id = await DBFNCT_Q.fetch_apirequestdata_to_printer(suitable_printer.printer_id,db_session)
+        gcode_path = await DBFNCT_Q.get_job_gcode_path(updated_job_row.job_id, db_session)
+        if gcode_path:
+            await LOCALFNCT_Q.submit_new_job(localapi_ip_port_printer_id, gcode_path, updated_job_row.job_id)
+    else:
+        pass
+    #data = await DBFNCT.fetch_send_data(db_session,suitable_printer.printer_id)
+    #localapi_ip, localapi_port, octoprint_ip, octoprint_port = data[0]
+    
+    
+    return updated_queue_row, updated_job_row, updated_printer_row
+    
+""" 
+   
+        

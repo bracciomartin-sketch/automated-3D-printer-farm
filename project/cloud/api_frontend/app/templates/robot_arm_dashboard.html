@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+
+{% block head %}
+<style>
+  .arm-dashboard-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .card-v5 {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+
+  .arm-title-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  /* Status borders */
+  .v5-status-border-online {
+    border: 3px solid #19c37d !important;
+  }
+  .v5-status-border-offline {
+    border: 3px solid #ef4146 !important;
+  }
+  .v5-status-border-active {
+    border: 3px solid #3b82f6 !important;
+  }
+
+  .arm-title {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.2;
+    color: var(--text);
+  }
+
+  .arm-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 12px;
+  }
+
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+  .status-dot.active {
+    background: #3b82f6;
+  }
+  .status-dot.offline {
+    background: #ef4146;
+  }
+  .status-dot.online {
+    background: #19c37d;
+  }
+
+  .section-title {
+    margin: 0 0 12px 0;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .kv-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 12px;
+    font-size: 14px;
+  }
+
+  .kv-list .k {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .kv-list .v {
+    color: var(--text);
+    word-break: break-word;
+  }
+  
+  .v.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Table styles */
+  .table-wrap {
+    overflow-x: auto;
+    width: 100%;
+    margin-top: 10px;
+  }
+
+  .arm-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    table-layout: auto;
+  }
+
+  .arm-table th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .arm-table td {
+    padding: 10px 8px;
+    border-bottom: 1px dashed var(--border);
+    vertical-align: middle;
+    color: var(--text);
+  }
+  
+  .arm-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .arm-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  /* Failed task styling */
+  .failed-task-row td {
+    border-top: 1px solid rgba(239, 65, 70, 0.5);
+    border-bottom: 1px solid rgba(239, 65, 70, 0.5) !important;
+    background: rgba(239, 65, 70, 0.05);
+  }
+  
+  .failed-task-row td:first-child {
+    border-left: 2px solid #ef4146;
+  }
+
+  .badge-status {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  
+  .badge-failed { background: rgba(239, 65, 70, 0.2); color: #ef4146; }
+  .badge-completed { background: rgba(25, 195, 125, 0.2); color: #19c37d; }
+  .badge-queued { background: rgba(255, 255, 255, 0.1); }
+  
+  .empty-state {
+    color: var(--muted);
+    font-size: 14px;
+    padding: 10px 0;
+  }
+  
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  @media (min-width: 900px) {
+    .dashboard-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .history-card {
+      grid-column: 1 / -1;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set status_lower = (arm.status or "")|lower %}
+{% set is_active = status_lower == 'busy' %}
+{% set is_offline = status_lower in ('offline', 'failed', 'blocked') %}
+{% set border_class = 'v5-status-border-active' if is_active else ('v5-status-border-offline' if is_offline else 'v5-status-border-online') %}
+{% set dot_class = 'active' if is_active else ('offline' if is_offline else 'online') %}
+
+<div class="arm-dashboard-page">
+  <!-- Header -->
+  <div class="card-v5 arm-title-card {{ border_class }}">
+    <div>
+      <h1 class="arm-title">Robot Arm (LocalAPI: {{ localapi_id }})</h1>
+      <div class="arm-status" style="margin-top: 12px;">
+        <span class="status-dot {{ dot_class }}"></span>
+        <span>{{ (arm.status or 'Unknown')|upper }}</span>
+      </div>
+    </div>
+    
+    <!-- Actions -->
+    <div>
+      <form action="/admin/robot_arm_dashboard/unblock_arm/{{ localapi_id }}/{{ arm.arm_id }}" method="post" style="display:inline-block;">
+        <button type="submit" class="btn primary" style="padding: 10px 20px; font-weight: bold; background-color: var(--primary); color: white; border: none; border-radius: var(--radius); cursor: pointer;"
+        {% if arm.status|lower not in ['blocked', 'offline'] %}disabled{% endif %}>
+          Unblock Arm & Resume Tasks
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="dashboard-grid">
+    <!-- Current Task -->
+    <div class="card-v5">
+      <h3 class="section-title">Current Cleanup Task</h3>
+      {% if arm.current_cleanup %}
+        <div class="kv-list">
+          <div class="k">Task ID</div>
+          <div class="v mono">{{ arm.current_cleanup.cleanup_id }}</div>
+          <div class="k">Status</div>
+          <div class="v">{{ arm.current_cleanup.status|upper }}</div>
+          <div class="k">Printer</div>
+          <div class="v">{{ arm.current_cleanup.printer.name if arm.current_cleanup.printer else "Unknown" }}</div>
+          <div class="k">Position</div>
+          <div class="v mono">{{ arm.current_cleanup.printer.position if arm.current_cleanup.printer else "---" }}</div>
+          <div class="k">Start Time</div>
+          <div class="v mono">{{ arm.current_cleanup.start.strftime('%Y-%m-%d %H:%M:%S') if arm.current_cleanup.start else "Not started" }}</div>
+        </div>
+      {% else %}
+        <div class="empty-state">No active cleanup task.</div>
+      {% endif %}
+    </div>
+
+    <!-- Queued Tasks -->
+    <div class="card-v5">
+      <h3 class="section-title">Queued Cleanups</h3>
+      {% if queued_tasks and queued_tasks|length > 0 %}
+        <div class="table-wrap">
+          <table class="arm-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Printer</th>
+                <th>Pos</th>
+                <th>Requested At</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for task in queued_tasks %}
+                <tr>
+                  <td class="mono">{{ task.cleanup_id }}</td>
+                  <td>{{ task.printer.name if task.printer else "Unknown" }}</td>
+                  <td class="mono">{{ task.printer.position if task.printer else "---" }}</td>
+                  <td class="mono">{{ task.requested_at.strftime('%Y-%m-%d %H:%M') if task.requested_at else "---" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">No tasks currently queued.</div>
+      {% endif %}
+    </div>
+
+    <!-- History -->
+    <div class="card-v5 history-card">
+      <h3 class="section-title">Recent History (Finished / Failed)</h3>
+      {% if history_tasks and history_tasks|length > 0 %}
+        <div class="table-wrap">
+          <table class="arm-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Status</th>
+                <th>Printer</th>
+                <th>Pos</th>
+                <th>Requested At</th>
+                <th>Finished At</th>
+                <th>Errors</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for task in history_tasks %}
+                {% set row_class = 'failed-task-row' if task.status|lower == 'failed' else '' %}
+                {% set badge_class = 'badge-failed' if task.status|lower == 'failed' else 'badge-completed' %}
+                <tr class="{{ row_class }}">
+                  <td class="mono">{{ task.cleanup_id }}</td>
+                  <td><span class="badge-status {{ badge_class }}">{{ task.status }}</span></td>
+                  <td>{{ task.printer.name if task.printer else "Unknown" }}</td>
+                  <td class="mono">{{ task.printer.position if task.printer else "---" }}</td>
+                  <td class="mono">{{ task.requested_at.strftime('%Y-%m-%d %H:%M') if task.requested_at else "---" }}</td>
+                  <td class="mono">{{ task.finish.strftime('%Y-%m-%d %H:%M') if task.finish else "---" }}</td>
+                  <td style="max-width: 200px; font-size: 11px;">
+                    {% if task.errors %}
+                      <span title="{{ task.errors }}">{{ task.errors|truncate(30) }}</span>
+                    {% else %}
+                      <span style="color: var(--muted);">---</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">No historical tasks available.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

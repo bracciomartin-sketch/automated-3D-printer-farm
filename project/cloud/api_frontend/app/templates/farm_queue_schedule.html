@@ -1,0 +1,555 @@
+{% extends "base.html" %}
+
+{% block head %}
+<title>Farm queue schedule</title>
+<style>
+  .agenda-page {
+    max-width: 1800px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .card-v5 {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+
+  .agenda-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .agenda-title {
+    margin: 0;
+    font-size: 22px;
+    color: var(--text);
+  }
+
+  .agenda-subtitle {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .agenda-nav {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .agenda-nav a {
+    text-decoration: none;
+  }
+
+  .btn-placeholder {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .btn-placeholder.is-active {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+
+  .agenda-range {
+    display: flex;
+    gap: 0;
+  }
+
+  .agenda-range a {
+    border-radius: 0;
+  }
+
+  .agenda-range a:first-child {
+    border-radius: 8px 0 0 8px;
+  }
+
+  .agenda-range a:last-child {
+    border-radius: 0 8px 8px 0;
+  }
+
+  .farm-board {
+    position: relative;
+    display: grid;
+    grid-template-columns: 180px repeat(var(--agenda-days, 7), minmax(120px, 1fr));
+    gap: 8px;
+    overflow-x: auto;
+  }
+
+  .legend {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 12px;
+    align-items: center;
+  }
+
+  .legend-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 10px;
+    border: 1px solid #222;
+    margin-right: 4px;
+    vertical-align: middle;
+    box-sizing: border-box;
+  }
+
+  .printer-head,
+  .day-header {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    text-align: center;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .printer-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-align: left;
+    text-decoration: none;
+    color: var(--text);
+    min-height: 88px;
+  }
+
+  .printer-cell:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .printer-cell strong {
+    font-size: 13px;
+  }
+
+  .printer-cell .printer-meta {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .farm-day {
+    --lane-count: 1;
+    --lane-gap: 3px;
+    --job-inset: 2.5%;
+    --lane-height: calc(
+      (95% - (var(--lane-count) - 1) * var(--lane-gap)) / var(--lane-count)
+    );
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.02);
+    overflow: hidden;
+    min-height: 88px;
+    height: 100%;
+  }
+
+  .farm-day.is-weekend {
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  .night-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.04);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .job-block {
+    --lane-index: 0;
+    position: absolute;
+    top: calc(var(--job-inset) + var(--lane-index) * (var(--lane-height) + var(--lane-gap)));
+    height: var(--lane-height);
+    left: var(--job-left, 0%);
+    width: var(--job-width, 0%);
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 6px;
+    padding: 0;
+    background: #3cb371;
+    color: #111;
+    font-size: 12px;
+    line-height: 1.25;
+    overflow: hidden;
+    cursor: pointer;
+    z-index: 2;
+    container-type: size;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+  }
+
+  .job-block:hover {
+    z-index: 4;
+  }
+
+  .job-type-on-site { background: #4a90e2; }
+  .job-type-vip { background: #d4af37; }
+  .job-type-normal { background: #3cb371; }
+  .job-type-sub-onsite { background: #8e44ad; color: #fff; }
+  .job-type-failed { background: #e53935; color: #fff; }
+
+  .job-block.job-border-success {
+    border: 2px solid #2ecc71;
+    box-shadow: 0 0 0 1px rgba(46, 204, 113, 0.45);
+  }
+
+  .job-block.job-border-failed {
+    border: 2px solid #e53935;
+    box-shadow: 0 0 0 1px rgba(229, 57, 53, 0.45);
+  }
+
+  .job-block .job-title {
+    font-weight: 700;
+    margin: 0;
+    padding: 4px 6px 1px;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .job-meta {
+    display: grid;
+    gap: 0;
+    font-size: 10px;
+    color: inherit;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 6px 4px;
+  }
+
+  @container (max-width: 56px) {
+    .job-title,
+    .job-meta { display: none; }
+  }
+
+  @container (max-width: 96px) {
+    .job-meta { display: none; }
+  }
+
+  .farm-now-line {
+    position: absolute;
+    width: 2px;
+    background: #ef4146;
+    box-shadow: 0 0 0 1px rgba(239, 65, 70, 0.35);
+    z-index: 6;
+    pointer-events: none;
+  }
+
+  .farm-now-line .now-label {
+    position: absolute;
+    top: 0;
+    left: 6px;
+    background: #ef4146;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .farm-empty {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    padding: 18px;
+    text-align: center;
+  }
+
+  .agenda-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+  }
+
+  .agenda-modal-backdrop.active {
+    display: flex;
+  }
+
+  .agenda-modal {
+    width: min(520px, 92vw);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+    text-align: left;
+  }
+
+  .agenda-modal h3 {
+    margin: 0 0 10px 0;
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  .agenda-modal .detail {
+    margin: 6px 0;
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  .agenda-modal .detail span {
+    color: var(--muted);
+  }
+
+  .agenda-modal-actions {
+    margin-top: 12px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="agenda-page" style="--agenda-days: {{ days }};">
+  <div class="card-v5 agenda-header">
+    <div>
+      <h2 class="agenda-title">Farm queue schedule</h2>
+      <div class="agenda-subtitle">
+        {{ period_label }}
+        · {{ printer_count }} printers · {{ job_count }} jobs
+      </div>
+    </div>
+    <div class="agenda-nav">
+      <a class="btn-placeholder" href="/admin/tools">Admin tools</a>
+      <div class="agenda-range">
+        <a class="btn-placeholder{% if days == 1 %} is-active{% endif %}" href="/admin/tools/queue-manager?days=1">1 day</a>
+        <a class="btn-placeholder{% if days == 3 %} is-active{% endif %}" href="/admin/tools/queue-manager?days=3">3 days</a>
+        <a class="btn-placeholder{% if days == 7 %} is-active{% endif %}" href="/admin/tools/queue-manager?days=7">7 days</a>
+      </div>
+      <a class="btn-placeholder" href="/admin/tools/queue-manager?days={{ days }}&week_offset={{ week_offset - 1 }}">{% if days == 1 %}Previous day{% elif days == 3 %}Previous 3 days{% else %}Previous week{% endif %}</a>
+      <a class="btn-placeholder" href="/admin/tools/queue-manager?days={{ days }}&week_offset=0">{% if days == 1 %}Today{% elif days == 3 %}Current{% else %}Current week{% endif %}</a>
+      <a class="btn-placeholder" href="/admin/tools/queue-manager?days={{ days }}&week_offset={{ week_offset + 1 }}">{% if days == 1 %}Next day{% elif days == 3 %}Next 3 days{% else %}Next week{% endif %}</a>
+    </div>
+  </div>
+
+  <div class="card-v5">
+    <div class="legend">
+      <span><span class="legend-swatch" style="background:#3cb371"></span>Normal</span>
+      <span><span class="legend-swatch" style="background:#d4af37"></span>VIP</span>
+      <span><span class="legend-swatch" style="background:#4a90e2"></span>On-site</span>
+      <span><span class="legend-swatch" style="background:#8e44ad"></span>Sub on-site</span>
+      <span><span class="legend-swatch" style="background:#e53935"></span>Failed reprint</span>
+      <span><span class="legend-swatch" style="background:#3cb371;border:3px solid #2ecc71"></span>Cleanup ok</span>
+      <span><span class="legend-swatch" style="background:#3cb371;border:3px solid #e53935"></span>Failed / cleanup error</span>
+      <span>Grey bands are night hours / weekends. Click a job for details, or a printer name for that printer’s agenda.</span>
+    </div>
+  </div>
+
+  <div class="farm-board">
+    <div class="printer-head">Printer</div>
+    {% for day in day_labels %}
+      <div class="day-header">{{ day.label }}<br>{{ day.date }}</div>
+    {% endfor %}
+
+    {% if printers %}
+      {% for printer in printers %}
+        {% if printer.agenda_url %}
+          <a class="printer-cell" href="{{ printer.agenda_url }}">
+            <strong>{{ printer.name }}</strong>
+            <span class="printer-meta">{{ printer.filament_type_name or "—" }} · {{ printer.filament_color_name or "—" }}</span>
+            <span class="printer-meta">{{ printer.status or "" }}</span>
+          </a>
+        {% else %}
+          <div class="printer-cell">
+            <strong>{{ printer.name }}</strong>
+            <span class="printer-meta">{{ printer.filament_type_name or "—" }} · {{ printer.filament_color_name or "—" }}</span>
+            <span class="printer-meta">{{ printer.status or "" }}</span>
+          </div>
+        {% endif %}
+        {% for day in day_labels %}
+          {% set day_index = loop.index0 %}
+          <div class="farm-day{% if day.weekend %} is-weekend{% endif %}" data-day-index="{{ day_index }}" style="--lane-count: {{ printer.day_lane_counts[day_index]|default(1) }};">
+            {% if day.weekend %}
+              <div class="night-band" style="left:0;width:100%"></div>
+            {% else %}
+              <div class="night-band" style="left:0;width:{{ day.night_am_pct }}%"></div>
+              <div class="night-band" style="left:{{ day.night_pm_left_pct }}%;width:{{ day.night_pm_width_pct }}%"></div>
+            {% endif %}
+            {% for job in printer.jobs %}
+              {% for segment in job.segments %}
+                {% if segment.day_index == day_index %}
+                  <div class="job-block job-type-{{ (job.color_key or 'normal')|replace('_', '-') }}{% if job.border_key %} job-border-{{ job.border_key }}{% endif %}"
+                       style="left: {{ segment.left_pct }}%; width: {{ segment.width_pct }}%; --lane-index: {{ segment.lane_index|default(0) }};"
+                       data-left="{{ segment.left_pct }}"
+                       data-width="{{ segment.width_pct }}"
+                       data-lane-index="{{ segment.lane_index|default(0) }}"
+                       data-job-id="{{ job.job_id }}"
+                       data-job-name="{{ job.job_name }}"
+                       data-status="{{ job.display_status or 'queued' }}"
+                       data-job-type="{{ job.job_type or 'normal' }}"
+                       data-est-time="{{ job.estimated_print_time_label }}"
+                       data-user-email="{{ job.user_email }}"
+                       data-filament="{{ job.filament_label }}"
+                       data-time-range="{{ segment.start_label }}–{{ segment.end_label }}"
+                       data-printer-url="{{ printer.agenda_url }}"
+                       title="Job {{ job.job_id }} — {{ job.job_name }}">
+                    <div class="job-title">#{{ job.job_id }} · {{ job.job_name }}</div>
+                    <div class="job-meta">
+                      <div>{{ segment.start_label }}–{{ segment.end_label }}</div>
+                      <div>{{ job.estimated_print_time_label }}</div>
+                    </div>
+                  </div>
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+          </div>
+        {% endfor %}
+      {% endfor %}
+    {% else %}
+      <div class="farm-empty">No printers found.</div>
+    {% endif %}
+    {% if now_marker and printers %}
+      <div class="farm-now-line" data-day-index="{{ now_marker.day_index }}" data-now-left="{{ now_marker.left_pct }}">
+        <span class="now-label">Now {{ now_marker.label }}</span>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="agenda-modal-backdrop" id="agenda-modal-backdrop" aria-hidden="true">
+  <div class="agenda-modal" role="dialog" aria-modal="true" aria-labelledby="agenda-modal-title">
+    <h3 id="agenda-modal-title">Job details</h3>
+    <div class="detail"><span>Job:</span> <strong id="agenda-modal-job"></strong></div>
+    <div class="detail"><span>Status:</span> <strong id="agenda-modal-status"></strong></div>
+    <div class="detail"><span>Type:</span> <strong id="agenda-modal-type"></strong></div>
+    <div class="detail"><span>Time:</span> <strong id="agenda-modal-time"></strong></div>
+    <div class="detail"><span>Est. print time:</span> <strong id="agenda-modal-est"></strong></div>
+    <div class="detail"><span>User:</span> <strong id="agenda-modal-user"></strong></div>
+    <div class="detail"><span>Filament:</span> <strong id="agenda-modal-filament"></strong></div>
+    <div class="agenda-modal-actions">
+      <a class="btn-placeholder" id="agenda-modal-printer-link" href="#">Printer agenda</a>
+      <button type="button" class="btn-placeholder primary" id="agenda-modal-close">Close</button>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const placeNowLine = () => {
+      const line = document.querySelector(".farm-now-line");
+      const board = document.querySelector(".farm-board");
+      if (!line || !board) return;
+      const dayIndex = line.dataset.dayIndex;
+      const leftPct = parseFloat(line.dataset.nowLeft || "0");
+      const days = Array.from(board.querySelectorAll(`.farm-day[data-day-index="${dayIndex}"]`));
+      if (!days.length) {
+        line.style.display = "none";
+        return;
+      }
+      const boardRect = board.getBoundingClientRect();
+      const first = days[0].getBoundingClientRect();
+      const last = days[days.length - 1].getBoundingClientRect();
+      const x = first.left - boardRect.left + board.scrollLeft + (leftPct / 100) * first.width;
+      const y = first.top - boardRect.top + board.scrollTop;
+      line.style.display = "";
+      line.style.left = `${x}px`;
+      line.style.top = `${y}px`;
+      line.style.height = `${last.bottom - first.top}px`;
+    };
+
+    const packFarmDay = (day) => {
+      const dayWidth = day.clientWidth;
+      const blocks = Array.from(day.querySelectorAll(".job-block"));
+      if (!dayWidth || !blocks.length) return;
+      const items = blocks.map((block) => {
+        const leftPct = parseFloat(block.dataset.left || "0");
+        const widthPct = parseFloat(block.dataset.width || "0");
+        const leftPx = (leftPct / 100) * dayWidth;
+        const widthPx = (widthPct / 100) * dayWidth;
+        return { block, leftPx, widthPx, end: leftPx + widthPx };
+      }).sort((a, b) => a.leftPx - b.leftPx || b.widthPx - a.widthPx);
+      const laneEnds = [];
+      items.forEach((item) => {
+        let lane = laneEnds.findIndex((end) => end <= item.leftPx + 0.5);
+        if (lane < 0) {
+          lane = laneEnds.length;
+          laneEnds.push(item.end);
+        } else {
+          laneEnds[lane] = item.end;
+        }
+        item.block.style.left = `${item.leftPx}px`;
+        item.block.style.width = `${Math.max(0, item.widthPx)}px`;
+        item.block.style.setProperty("--lane-index", String(lane));
+      });
+      day.style.setProperty("--lane-count", String(Math.max(1, laneEnds.length)));
+    };
+    document.querySelectorAll(".farm-day").forEach(packFarmDay);
+    placeNowLine();
+    window.addEventListener("resize", () => {
+      document.querySelectorAll(".farm-day").forEach(packFarmDay);
+      placeNowLine();
+    });
+    document.querySelector(".farm-board")?.addEventListener("scroll", placeNowLine);
+
+    const backdrop = document.getElementById("agenda-modal-backdrop");
+    const closeBtn = document.getElementById("agenda-modal-close");
+    const printerLink = document.getElementById("agenda-modal-printer-link");
+    const closeModal = () => {
+      if (!backdrop) return;
+      backdrop.classList.remove("active");
+      backdrop.setAttribute("aria-hidden", "true");
+    };
+    if (backdrop) {
+      backdrop.addEventListener("click", (event) => {
+        if (event.target === backdrop) closeModal();
+      });
+    }
+    if (closeBtn) closeBtn.addEventListener("click", closeModal);
+
+    document.querySelectorAll(".job-block").forEach((block) => {
+      block.addEventListener("click", () => {
+        if (!backdrop) return;
+        document.getElementById("agenda-modal-job").textContent =
+          `#${block.dataset.jobId} · ${block.dataset.jobName}`;
+        document.getElementById("agenda-modal-status").textContent = block.dataset.status || "queued";
+        document.getElementById("agenda-modal-type").textContent = block.dataset.jobType || "—";
+        document.getElementById("agenda-modal-time").textContent = block.dataset.timeRange || "—";
+        document.getElementById("agenda-modal-est").textContent = block.dataset.estTime || "—";
+        document.getElementById("agenda-modal-user").textContent = block.dataset.userEmail || "—";
+        document.getElementById("agenda-modal-filament").textContent = block.dataset.filament || "—";
+        if (printerLink) {
+          if (block.dataset.printerUrl) {
+            printerLink.href = block.dataset.printerUrl;
+            printerLink.style.display = "";
+          } else {
+            printerLink.style.display = "none";
+          }
+        }
+        backdrop.classList.add("active");
+        backdrop.setAttribute("aria-hidden", "false");
+      });
+    });
+  });
+</script>
+{% endblock %}

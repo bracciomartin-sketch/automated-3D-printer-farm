@@ -1,0 +1,498 @@
+{% extends "base.html" %}
+
+{% block head %}
+<style>
+  .agenda-page {
+    max-width: 1800px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .card-v5 {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+
+  .agenda-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .agenda-title {
+    margin: 0;
+    font-size: 22px;
+    color: var(--text);
+  }
+
+  .agenda-subtitle {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .agenda-nav {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .agenda-nav a {
+    text-decoration: none;
+  }
+
+  .btn-placeholder {
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .btn-placeholder.is-active {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+
+  .agenda-range {
+    display: flex;
+    gap: 0;
+  }
+
+  .agenda-range a {
+    border-radius: 0;
+  }
+
+  .agenda-range a:first-child {
+    border-radius: 8px 0 0 8px;
+  }
+
+  .agenda-range a:last-child {
+    border-radius: 0 8px 8px 0;
+  }
+
+  .agenda-grid {
+    display: grid;
+    grid-template-columns: 90px repeat(var(--agenda-days, 7), 1fr);
+    gap: 8px;
+  }
+
+  .time-column,
+  .day-column {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .time-header,
+  .day-header {
+    padding: 10px;
+    text-align: center;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 8px;
+    border: 1px solid transparent;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .day-header {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .time-header {
+    background: transparent;
+  }
+
+  .time-slot {
+    color: var(--muted);
+    font-size: 12px;
+    padding-top: 6px;
+    text-align: center;
+    height: var(--hour-height, 96px);
+    box-sizing: border-box;
+  }
+
+  .day-body {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.02);
+    overflow: hidden;
+    height: var(--day-height, 2304px);
+  }
+
+  .day-body::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+    background-size: 100% var(--hour-height);
+    pointer-events: none;
+  }
+
+  .job-block {
+    position: absolute;
+    --lane-index: 0;
+    --lane-count: 1;
+    left: calc(6px + (100% - 12px) * var(--lane-index) / var(--lane-count));
+    width: calc((100% - 12px) / var(--lane-count) - 4px);
+    right: auto;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 6px;
+    padding: 0;
+    background: #3cb371;
+    color: #111;
+    font-size: 12px;
+    line-height: 1.25;
+    overflow: hidden;
+    cursor: pointer;
+    top: var(--job-top, 0px);
+    height: var(--job-height, 2px);
+    z-index: 2;
+    container-type: size;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  .job-block:hover {
+    z-index: 4;
+  }
+
+  .job-type-on-site { background: #4a90e2; }
+  .job-type-vip { background: #d4af37; }
+  .job-type-normal { background: #3cb371; }
+  .job-type-sub-onsite { background: #8e44ad; color: #fff; }
+  .job-type-failed { background: #e53935; color: #fff; }
+
+  .job-block.job-border-success {
+    border: 2px solid #2ecc71;
+    box-shadow: 0 0 0 1px rgba(46, 204, 113, 0.45);
+  }
+
+  .job-block.job-border-failed {
+    border: 2px solid #e53935;
+    box-shadow: 0 0 0 1px rgba(229, 57, 53, 0.45);
+  }
+
+  .now-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #ef4146;
+    box-shadow: 0 0 0 1px rgba(239, 65, 70, 0.35);
+    z-index: 5;
+    top: var(--now-top);
+  }
+
+  .now-line .now-label {
+    position: absolute;
+    top: -18px;
+    right: 8px;
+    background: #ef4146;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+  }
+
+  .job-block .job-title {
+    font-weight: 700;
+    margin: 0;
+    padding: 4px 6px 2px;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .job-meta {
+    display: grid;
+    gap: 1px;
+    font-size: 11px;
+    color: inherit;
+    opacity: 0.9;
+    padding: 0 6px 4px;
+  }
+
+  .job-meta > div {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @container (max-height: 28px) {
+    .job-title,
+    .job-meta { display: none; }
+  }
+
+  @container (max-height: 72px) {
+    .job-meta { display: none; }
+  }
+
+  @container (max-width: 72px) {
+    .job-meta { display: none; }
+  }
+
+  .job-status {
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: inherit;
+    font-weight: 700;
+  }
+
+  .legend {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 12px;
+    align-items: center;
+  }
+
+  .legend-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 10px;
+    border: 1px solid #222;
+    margin-right: 4px;
+    vertical-align: middle;
+    box-sizing: border-box;
+  }
+
+  .agenda-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+  }
+
+  .agenda-modal-backdrop.active {
+    display: flex;
+  }
+
+  .agenda-modal {
+    width: min(520px, 92vw);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+  }
+
+  .agenda-modal h3 {
+    margin: 0 0 10px 0;
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  .agenda-modal .detail {
+    margin: 6px 0;
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  .agenda-modal .detail span {
+    color: var(--muted);
+  }
+
+  .agenda-modal-actions {
+    margin-top: 12px;
+    display: flex;
+    justify-content: flex-end;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="agenda-page" data-hour-height="{{ hour_height_px }}" style="--hour-height: {{ hour_height_px }}px; --day-height: {{ hour_height_px * 24 }}px; --agenda-days: {{ days }};">
+  <div class="card-v5 agenda-header">
+    <div>
+      <h2 class="agenda-title">Queue Agenda — Printer {{ printer_id }}</h2>
+      <div class="agenda-subtitle">
+        {{ period_label }}
+        · {{ agenda_rows|length }} jobs
+      </div>
+    </div>
+    <div class="agenda-nav">
+      <a class="btn-placeholder" href="/admin/tools/queue-manager?days={{ days }}&week_offset={{ week_offset }}">Farm schedule</a>
+      <div class="agenda-range">
+        <a class="btn-placeholder{% if days == 1 %} is-active{% endif %}" href="/admin/printer_dashboard/{{ octoprint_id }}/{{ printer_id }}/queue_agenda?days=1">1 day</a>
+        <a class="btn-placeholder{% if days == 3 %} is-active{% endif %}" href="/admin/printer_dashboard/{{ octoprint_id }}/{{ printer_id }}/queue_agenda?days=3">3 days</a>
+        <a class="btn-placeholder{% if days == 7 %} is-active{% endif %}" href="/admin/printer_dashboard/{{ octoprint_id }}/{{ printer_id }}/queue_agenda?days=7">7 days</a>
+      </div>
+      <a class="btn-placeholder" href="/admin/printer_dashboard/{{ octoprint_id }}/{{ printer_id }}/queue_agenda?days={{ days }}&week_offset={{ week_offset - 1 }}">{% if days == 1 %}Previous day{% elif days == 3 %}Previous 3 days{% else %}Previous week{% endif %}</a>
+      <a class="btn-placeholder" href="/admin/printer_dashboard/{{ octoprint_id }}/{{ printer_id }}/queue_agenda?days={{ days }}&week_offset=0">{% if days == 1 %}Today{% elif days == 3 %}Current{% else %}Current week{% endif %}</a>
+      <a class="btn-placeholder" href="/admin/printer_dashboard/{{ octoprint_id }}/{{ printer_id }}/queue_agenda?days={{ days }}&week_offset={{ week_offset + 1 }}">{% if days == 1 %}Next day{% elif days == 3 %}Next 3 days{% else %}Next week{% endif %}</a>
+    </div>
+  </div>
+
+  <div class="card-v5">
+    <div class="legend">
+      <span><span class="legend-swatch" style="background:#3cb371"></span>Normal</span>
+      <span><span class="legend-swatch" style="background:#d4af37"></span>VIP</span>
+      <span><span class="legend-swatch" style="background:#4a90e2"></span>On-site</span>
+      <span><span class="legend-swatch" style="background:#8e44ad"></span>Sub on-site</span>
+      <span><span class="legend-swatch" style="background:#e53935"></span>Failed reprint</span>
+      <span><span class="legend-swatch" style="background:#3cb371;border:3px solid #2ecc71"></span>Cleanup ok</span>
+      <span><span class="legend-swatch" style="background:#3cb371;border:3px solid #e53935"></span>Failed / cleanup error</span>
+      <span>Timezone: UTC+2 (server).</span>
+    </div>
+  </div>
+
+  <div class="agenda-grid">
+    <div class="time-column">
+      <div class="time-header">Time</div>
+      {% for label in hour_labels %}
+        <div class="time-slot">{{ label }}</div>
+      {% endfor %}
+    </div>
+
+    {% for day in day_labels %}
+      {% set current_day_index = loop.index0 %}
+      <div class="day-column">
+        <div class="day-header">{{ day.label }}<br>{{ day.date }}</div>
+        <div class="day-body">
+          {% if now_marker and now_marker.day_index == current_day_index %}
+            <div class="now-line" data-now-top="{{ now_marker.top_px }}">
+              <span class="now-label">Now {{ now_marker.label }}</span>
+            </div>
+          {% endif %}
+          {% for job in agenda_rows %}
+            {% for segment in job.segments %}
+              {% if segment.day_index == current_day_index %}
+                <div class="job-block job-type-{{ (job.color_key or 'normal')|replace('_', '-') }}{% if job.border_key %} job-border-{{ job.border_key }}{% endif %}"
+                     style="top: {{ segment.top_px }}px; height: {{ segment.height_px }}px; --lane-index: {{ segment.lane_index|default(0) }}; --lane-count: {{ segment.lane_count|default(1) }};"
+                     data-top="{{ segment.top_px }}"
+                     data-height="{{ segment.height_px }}"
+                     data-lane-index="{{ segment.lane_index|default(0) }}"
+                     data-lane-count="{{ segment.lane_count|default(1) }}"
+                     data-job-id="{{ job.job_id }}"
+                     data-job-name="{{ job.job_name }}"
+                     data-status="{{ job.display_status or 'queued' }}"
+                     data-job-type="{{ job.job_type or 'normal' }}"
+                     data-est-time="{{ job.estimated_print_time_label }}"
+                     data-user-email="{{ job.user_email }}"
+                     data-filament="{{ "%.0f"|format(job.filament_grams or 0) }} g"
+                     data-time-range="{{ segment.start_label }}–{{ segment.end_label }}"
+                     title="Job {{ job.job_id }} — {{ job.job_name }}">
+                  <div class="job-title">#{{ job.job_id }} · {{ job.job_name }}</div>
+                  <div class="job-meta">
+                    <div class="job-status">{{ job.display_status or "queued" }}</div>
+                    <div>{{ segment.start_label }}–{{ segment.end_label }}</div>
+                    <div>Est. time: {{ job.estimated_print_time_label }}</div>
+                    <div>User: {{ job.user_email }}</div>
+                    <div>Filament: {{ "%.0f"|format(job.filament_grams or 0) }} g</div>
+                  </div>
+                </div>
+              {% endif %}
+            {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+<div class="agenda-modal-backdrop" id="agenda-modal-backdrop" aria-hidden="true">
+  <div class="agenda-modal" role="dialog" aria-modal="true" aria-labelledby="agenda-modal-title">
+    <h3 id="agenda-modal-title">Job details</h3>
+    <div class="detail"><span>Job:</span> <strong id="agenda-modal-job"></strong></div>
+    <div class="detail"><span>Status:</span> <strong id="agenda-modal-status"></strong></div>
+    <div class="detail"><span>Time:</span> <strong id="agenda-modal-time"></strong></div>
+    <div class="detail"><span>Est. print time:</span> <strong id="agenda-modal-est"></strong></div>
+    <div class="detail"><span>User:</span> <strong id="agenda-modal-user"></strong></div>
+    <div class="detail"><span>Filament:</span> <strong id="agenda-modal-filament"></strong></div>
+    <div class="agenda-modal-actions">
+      <button type="button" class="btn-placeholder primary" id="agenda-modal-close">Close</button>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const page = document.querySelector(".agenda-page");
+    if (!page) return;
+    const hourHeight = parseInt(page.dataset.hourHeight || "96", 10);
+    const dayHeight = hourHeight * 24;
+    page.style.setProperty("--hour-height", `${hourHeight}px`);
+    page.style.setProperty("--day-height", `${dayHeight}px`);
+
+    document.querySelectorAll(".job-block").forEach((block) => {
+      const top = block.dataset.top;
+      const height = block.dataset.height;
+      if (top !== undefined) {
+        block.style.setProperty("--job-top", `${top}px`);
+      }
+      if (height !== undefined) {
+        block.style.setProperty("--job-height", `${height}px`);
+      }
+      const lc = parseInt(block.dataset.laneCount || "1", 10);
+      const li = parseInt(block.dataset.laneIndex || "0", 10);
+      block.style.setProperty("--lane-count", String(Math.max(1, lc)));
+      block.style.setProperty("--lane-index", String(Math.max(0, li)));
+    });
+
+    document.querySelectorAll(".now-line").forEach((line) => {
+      const top = line.dataset.nowTop;
+      if (top !== undefined) {
+        line.style.setProperty("--now-top", `${top}px`);
+      }
+    });
+
+    const backdrop = document.getElementById("agenda-modal-backdrop");
+    const closeBtn = document.getElementById("agenda-modal-close");
+    const jobEl = document.getElementById("agenda-modal-job");
+    const statusEl = document.getElementById("agenda-modal-status");
+    const timeEl = document.getElementById("agenda-modal-time");
+    const estEl = document.getElementById("agenda-modal-est");
+    const userEl = document.getElementById("agenda-modal-user");
+    const filamentEl = document.getElementById("agenda-modal-filament");
+
+    const closeModal = () => {
+      if (!backdrop) return;
+      backdrop.classList.remove("active");
+      backdrop.setAttribute("aria-hidden", "true");
+    };
+
+    if (backdrop) {
+      backdrop.addEventListener("click", (event) => {
+        if (event.target === backdrop) closeModal();
+      });
+    }
+    if (closeBtn) {
+      closeBtn.addEventListener("click", closeModal);
+    }
+
+    document.querySelectorAll(".job-block").forEach((block) => {
+      block.addEventListener("click", () => {
+        if (!backdrop) return;
+        jobEl.textContent = `#${block.dataset.jobId} · ${block.dataset.jobName}`;
+        statusEl.textContent = block.dataset.status || "queued";
+        timeEl.textContent = block.dataset.timeRange || "—";
+        estEl.textContent = block.dataset.estTime || "—";
+        userEl.textContent = block.dataset.userEmail || "—";
+        filamentEl.textContent = block.dataset.filament || "—";
+        backdrop.classList.add("active");
+        backdrop.setAttribute("aria-hidden", "false");
+      });
+    });
+  });
+</script>
+{% endblock %}
