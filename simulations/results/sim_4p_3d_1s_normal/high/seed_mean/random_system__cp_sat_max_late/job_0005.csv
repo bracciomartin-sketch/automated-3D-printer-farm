@@ -1,0 +1,18 @@
+# SECTION: solution
+datetime,processing_time_s,solution,num_jobs,total_h_to_print,mean_print_time_min,mean_requested_lead_h,mean_effective_lead_h,mean_slack_min,num_late_jobs,pct_late_jobs,mean_minutes_late,median_minutes_late,latest_job_time,mean_requested_lead_late_h,mean_effective_lead_late_h,mean_slack_late_min,num_early_jobs,pct_early_jobs,mean_minutes_early,median_minutes_early,mean_requested_lead_early_h,mean_effective_lead_early_h,mean_slack_early_min
+2026-08-15 05:30,0.038436990000263904,OPTIMAL,5.0,12.05,144.6,19.946291240211114,20.116624573544446,1005.6774744126667,0.0,0.0,,,2026-08-10 16:52,,,,4.9,98.0,1029.2732942325833,991.2218207508333,20.187388237209724,20.187388237209724,1029.2732942325833
+
+# SECTION: printers
+printer_id,filament_type,filament_colour,total_job_print_time_min,util_pct,colour_pct,any_colour_pct
+PRINTER_001,PLA,White,147.0,40.538200798268164,35.0,45.0
+PRINTER_002,PLA,Blue,171.0,44.82883106583585,55.0,45.0
+PRINTER_003,PLA,Blue,246.0,55.69472260341871,90.0,0.0
+PRINTER_004,PETG,Black,159.0,21.786938643934086,50.0,0.0
+
+# SECTION: jobs
+job_id,printer_id,job_type,print_time_min,submit_time,requested_deadline,heuristic_early_deadline,cp_early_deadline,final_deadline,wait_time_h,finished_time,requested_lead_h,effective_lead_h,slack_min
+1,PRINTER_003,normal,192.0,2026-08-10 08:23,2026-08-11 05:38,2026-08-10 11:40,2026-08-10 11:40,2026-08-11 05:38,0.0,2026-08-10 11:40,21.25621741688889,21.25621741688889,1078.1730450133334
+2,PRINTER_002,normal,120.0,2026-08-10 08:47,2026-08-10 19:06,2026-08-10 10:52,2026-08-10 11:43,2026-08-10 19:57,0.8516666666666668,2026-08-10 11:43,10.318939264861111,11.17060593152778,493.8363558916667
+3,PRINTER_002,normal,162.0,2026-08-10 09:09,2026-08-11 07:02,2026-08-10 12:13,2026-08-10 12:13,2026-08-11 07:02,0.2833333333333333,2026-08-10 12:13,21.883564603638888,21.883564603638888,1129.0138762183333
+4,PRINTER_004,normal,135.0,2026-08-10 09:32,2026-08-11 07:57,2026-08-10 13:44,2026-08-10 13:47,2026-08-11 07:57,2.025,2026-08-10 13:53,22.426035238500003,22.426035238500003,1084.0621143100002
+5,PRINTER_001,normal,114.0,2026-08-10 09:58,2026-08-11 09:48,2026-08-10 13:03,2026-08-10 13:12,2026-08-11 09:48,1.1416666666666668,2026-08-10 13:05,23.84669967716667,23.84669967716667,1243.30198063

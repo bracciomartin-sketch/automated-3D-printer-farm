@@ -1,0 +1,17 @@
+# SECTION: solution
+datetime,processing_time_s,solution,num_jobs,total_h_to_print,mean_print_time_min,mean_requested_lead_h,mean_effective_lead_h,mean_slack_min,num_late_jobs,pct_late_jobs,mean_minutes_late,median_minutes_late,latest_job_time,mean_requested_lead_late_h,mean_effective_lead_late_h,mean_slack_late_min,num_early_jobs,pct_early_jobs,mean_minutes_early,median_minutes_early,mean_requested_lead_early_h,mean_effective_lead_early_h,mean_slack_early_min
+2026-08-15 03:23,0.03818890000038664,OPTIMAL,4.0,12.15,182.25,17.955550630868053,18.355391169569444,878.1484701741665,0.0,0.0,,,2026-08-10 19:00,,,,3.7,92.5,942.16026257375,926.4429735625001,18.26461548734028,18.4418377095625,942.16026257375
+
+# SECTION: printers
+printer_id,filament_type,filament_colour,total_job_print_time_min,util_pct,colour_pct,any_colour_pct
+PRINTER_001,PLA,White,75.0,17.7838266300569,30.0,40.0
+PRINTER_002,PLA,Blue,237.0,30.87953454209469,40.0,20.0
+PRINTER_003,PLA,Blue,225.0,35.22137933853536,100.0,0.0
+PRINTER_004,PETG,Black,192.0,26.053110605339974,55.0,15.0
+
+# SECTION: jobs
+job_id,printer_id,job_type,print_time_min,submit_time,requested_deadline,heuristic_early_deadline,cp_early_deadline,final_deadline,wait_time_h,finished_time,requested_lead_h,effective_lead_h,slack_min
+1,PRINTER_003,normal,138.0,2026-08-10 09:08,2026-08-11 04:19,2026-08-10 11:31,2026-08-10 12:22,2026-08-11 05:10,0.8516666666666668,2026-08-10 12:22,19.194155770944445,20.045822437611115,1008.6493462566668
+2,PRINTER_004,normal,216.0,2026-08-10 10:26,2026-08-11 05:30,2026-08-10 14:07,2026-08-10 14:07,2026-08-11 05:30,0.0,2026-08-10 14:07,19.068638931194446,19.068638931194446,923.1183358716665
+3,PRINTER_001,normal,222.0,2026-08-10 11:22,2026-08-11 04:26,2026-08-10 16:05,2026-08-10 16:37,2026-08-11 05:03,0.945,2026-08-10 16:05,17.086075655972223,17.70114987275,778.3689923649998
+4,PRINTER_003,normal,153.0,2026-08-10 11:49,2026-08-11 04:17,2026-08-10 14:30,2026-08-10 15:03,2026-08-11 04:25,0.5983333333333334,2026-08-10 15:03,16.473332165361114,16.605953436722224,802.4572062033333
