@@ -1,0 +1,15 @@
+MANIFEST.in
+README.md
+pyproject.toml
+setup.py
+OctoPrint_Error_filament.egg-info/PKG-INFO
+OctoPrint_Error_filament.egg-info/SOURCES.txt
+OctoPrint_Error_filament.egg-info/dependency_links.txt
+OctoPrint_Error_filament.egg-info/entry_points.txt
+OctoPrint_Error_filament.egg-info/requires.txt
+OctoPrint_Error_filament.egg-info/top_level.txt
+octoprint_error_filament/__init__.py
+octoprint_error_filament/static/css/error_filament.css
+octoprint_error_filament/static/js/error_filament.js
+octoprint_error_filament/static/less/error_filament.less
+octoprint_error_filament/templates/README.txt

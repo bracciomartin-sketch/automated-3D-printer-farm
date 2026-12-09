@@ -1,0 +1,18 @@
+# SECTION: solution
+datetime,processing_time_s,solution,num_jobs,total_h_to_print,mean_print_time_min,mean_requested_lead_h,mean_effective_lead_h,mean_slack_min,num_late_jobs,pct_late_jobs,mean_minutes_late,median_minutes_late,latest_job_time,mean_requested_lead_late_h,mean_effective_lead_late_h,mean_slack_late_min,num_early_jobs,pct_early_jobs,mean_minutes_early,median_minutes_early,mean_requested_lead_early_h,mean_effective_lead_early_h,mean_slack_early_min
+2026-08-15 03:39,0.03100099999937811,OPTIMAL,5,7.0,84.0,14.48196066688889,14.48196066688889,767.7176400133334,0,0.0,,,2026-08-10 12:10,,,,4,80.0,959.6470500166666,1177.6755164666667,17.33161750027778,17.33161750027778,959.6470500166666
+
+# SECTION: printers
+printer_id,filament_type,filament_colour,total_job_print_time_min,util_pct,colour_pct,any_colour_pct
+PRINTER_001,PLA,White,180,74.0,0.0,100.0
+PRINTER_002,PLA,Blue,90,40.0,100.0,0.0
+PRINTER_003,PLA,Blue,150,64.8,100.0,0.0
+PRINTER_004,PETG,Black,0,0.0,0.0,0.0
+
+# SECTION: jobs
+job_id,printer_id,job_type,print_time_min,submit_time,requested_deadline,heuristic_early_deadline,cp_early_deadline,final_deadline,wait_time_h,finished_time,requested_lead_h,effective_lead_h,slack_min
+1,PRINTER_001,normal,180,2026-08-10 08:42,2026-08-10 11:47,2026-08-10 11:47,2026-08-10 11:47,2026-08-10 11:47,0.0,2026-08-10 11:47,3.0833333333333335,3.0833333333333335,0.0
+2,PRINTER_003,normal,60,2026-08-10 09:23,2026-08-11 01:54,2026-08-10 10:28,2026-08-10 10:28,2026-08-11 01:54,0.0,2026-08-10 10:30,16.521261006666666,16.521261006666666,924.2756604
+3,PRINTER_002,normal,60,2026-08-10 10:21,2026-08-11 12:02,2026-08-10 11:26,2026-08-10 11:26,2026-08-11 12:02,0.0,2026-08-10 11:26,25.699365766944446,25.699365766944446,1476.9619460166666
+4,PRINTER_003,normal,90,2026-08-10 10:25,2026-08-10 12:11,2026-08-10 12:00,2026-08-10 12:05,2026-08-10 12:11,0.08333333333333333,2026-08-10 12:05,1.7712536852777778,1.7712536852777778,6.275221116666667
+5,PRINTER_002,normal,30,2026-08-10 10:41,2026-08-11 12:01,2026-08-10 12:01,2026-08-10 12:10,2026-08-11 12:01,0.9,2026-08-10 12:10,25.334589542222222,25.334589542222222,1431.0753725333334

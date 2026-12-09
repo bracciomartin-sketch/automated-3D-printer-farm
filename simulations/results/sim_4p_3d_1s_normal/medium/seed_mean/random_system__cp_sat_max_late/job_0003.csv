@@ -1,0 +1,16 @@
+# SECTION: solution
+datetime,processing_time_s,solution,num_jobs,total_h_to_print,mean_print_time_min,mean_requested_lead_h,mean_effective_lead_h,mean_slack_min,num_late_jobs,pct_late_jobs,mean_minutes_late,median_minutes_late,latest_job_time,mean_requested_lead_late_h,mean_effective_lead_late_h,mean_slack_late_min,num_early_jobs,pct_early_jobs,mean_minutes_early,median_minutes_early,mean_requested_lead_early_h,mean_effective_lead_early_h,mean_slack_early_min
+2026-08-15 03:41,0.020267150000290713,OPTIMAL,3.0,7.2,144.0,17.616250950361113,17.927942355953704,892.3432080238888,0.0,0.0,,,2026-08-10 14:49,,,,2.7,90.0,1000.2475598591667,982.2914378608333,18.88523710876389,18.88523710876389,1000.2475598591667
+
+# SECTION: printers
+printer_id,filament_type,filament_colour,total_job_print_time_min,util_pct,colour_pct,any_colour_pct
+PRINTER_001,PLA,White,99.0,33.522525780229905,30.0,40.0
+PRINTER_002,PLA,Blue,87.0,30.673655461099106,45.0,35.0
+PRINTER_003,PLA,Blue,141.0,36.66546564320261,90.0,0.0
+PRINTER_004,PETG,Black,105.0,13.872799684760135,30.0,0.0
+
+# SECTION: jobs
+job_id,printer_id,job_type,print_time_min,submit_time,requested_deadline,heuristic_early_deadline,cp_early_deadline,final_deadline,wait_time_h,finished_time,requested_lead_h,effective_lead_h,slack_min
+1,PRINTER_003,normal,102.0,2026-08-10 08:43,2026-08-11 00:52,2026-08-10 10:30,2026-08-10 10:30,2026-08-11 00:52,0.0,2026-08-10 10:30,16.155032011305558,16.155032011305558,862.0019206783334
+2,PRINTER_002,normal,171.0,2026-08-10 09:10,2026-08-11 01:10,2026-08-10 12:06,2026-08-10 12:57,2026-08-11 02:01,0.8516666666666668,2026-08-10 12:57,16.001232240277776,16.852898906944443,784.0739344166666
+3,PRINTER_002,normal,159.0,2026-08-10 09:54,2026-08-11 06:35,2026-08-10 13:28,2026-08-10 13:30,2026-08-11 06:40,0.86,2026-08-10 13:30,20.692488599500003,20.775896149611114,1030.9537689766669
