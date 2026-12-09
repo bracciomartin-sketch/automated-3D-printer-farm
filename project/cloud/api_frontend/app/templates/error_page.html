@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block head %}
+  <title>Error</title>
+  <style>
+    .error-page-wrap {
+      max-width: 960px;
+      margin: 28px auto;
+      padding: 0 16px;
+      text-align: left;
+    }
+    .error-card {
+      background: var(--panel, #fff);
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      border-radius: 10px;
+      padding: 18px 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    }
+    .error-title {
+      margin: 0 0 10px 0;
+      font-size: 22px;
+      color: var(--text, #111);
+    }
+    .error-subtitle {
+      margin: 0 0 18px 0;
+      color: rgba(0,0,0,0.66);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    .error-kv {
+      display: grid;
+      grid-template-columns: 160px 1fr;
+      gap: 8px 14px;
+      align-items: start;
+      margin: 0 0 16px 0;
+    }
+    .error-k {
+      font-weight: 600;
+      color: var(--brand, #1b4cff);
+    }
+    .error-v {
+      color: var(--brand, #1b4cff);
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .error-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: var(--brand, #1b4cff);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-primary {
+      background: var(--brand, #1b4cff);
+      color: #fff;
+      border-color: transparent;
+    }
+    .btn:hover { filter: brightness(0.98); }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12px;
+    }
+    pre.error-raw {
+      display: none;
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="error-page-wrap">
+    <div class="error-card">
+      <h1 class="error-title">Something went wrong, contact the administrator</h1>
+      <p class="error-subtitle">
+        If the problem persists, share the Trace ID with the administrator to locate the logs.
+      </p>
+
+      <div class="error-kv">
+        <div class="error-k">HTTP code</div>
+        <div class="error-v">{{ error.code if error is defined else "---" }}</div>
+
+        <div class="error-k">Trace ID</div>
+        <div class="error-v mono">{{ error.trace_id if error is defined else "---" }}</div>
+
+        <div class="error-k">Datetime</div>
+        <div class="error-v mono">{{ error.datetime if error is defined else "---" }}</div>
+      </div>
+
+      <div class="error-actions">
+        <button type="button" class="btn btn-primary" onclick="window.history.back()">Go back</button>
+        <button type="button" class="btn" id="copy-error-btn">Copy error data</button>
+      </div>
+
+      <pre class="error-raw mono" id="error-json">{% if error is defined %}{{ error | tojson(indent=2) }}{% else %}{}{% endif %}</pre>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const btn = document.getElementById("copy-error-btn");
+      const pre = document.getElementById("error-json");
+      if (!btn || !pre) return;
+      btn.addEventListener("click", async () => {
+        const text = pre.textContent || "";
+        try {
+          await navigator.clipboard.writeText(text);
+          btn.textContent = "Copied";
+          setTimeout(() => (btn.textContent = "Copy error data"), 1200);
+        } catch (e) {
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(pre);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          document.execCommand("copy");
+          btn.textContent = "Copied";
+          setTimeout(() => (btn.textContent = "Copy error data"), 1200);
+        }
+      });
+    })();
+  </script>
+{% endblock %}
+

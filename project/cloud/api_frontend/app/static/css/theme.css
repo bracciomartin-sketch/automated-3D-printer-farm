@@ -1,0 +1,60 @@
+/* static/css/theme.css */
+:root{
+    --bg:#0f1221; --panel:#151936; --muted:#8b90b8; --text:#e7e9ff;
+    --brand:#6c8cff; --ok:#19c37d; --warn:#f5a524; --err:#ef4146;
+    --border:rgba(255,255,255,.08); --shadow:0 10px 24px rgba(0,0,0,.25);
+    --radius:14px;
+  }
+  
+
+  /* prevent form controls from overflowing their cards */
+    *, *::before, *::after {
+        box-sizing: border-box;
+    }
+  
+  
+  /* Base */
+  html,body{background:var(--bg); color:var(--text); margin:0;}
+  .page{max-width:1200px; margin:24px auto; padding:0 16px;}
+  .header{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;}
+  .header h1{font-size:22px; font-weight:700; margin:0; letter-spacing:.2px;}
+  .sub{color:var(--muted); font-size:13px;}
+  
+  /* Layout */
+  .grid{display:grid; grid-template-columns:320px 320px 1fr; gap:16px;align-items: start;  }
+  
+  @media (max-width:1050px){.grid{grid-template-columns:1fr;}}
+  .row{display:flex; gap:10px; flex-wrap:wrap;}
+  .stack{display:flex; flex-direction:column; gap:10px;}
+  
+  /* Card */
+  .card{
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:var(--radius); box-shadow:var(--shadow); padding:14px;
+  }
+  .card h3,.card h4,.card h5{margin:0 0 10px 0; font-weight:700;}
+  .card h3{font-size:16px;} .card h4{font-size:15px;} .card h5{font-size:14px; color:var(--muted);}
+  
+
+  
+  /* Buttons */
+  .btn{
+    appearance:none; border:1px solid transparent; background:var(--brand); color:#fff;
+    border-radius:10px; padding:8px 12px; font-weight:600; font-size:13px;
+    cursor:pointer; transition:transform .02s ease, opacity .2s ease;
+  }
+  .btn:active{transform:translateY(1px);}
+  .btn.secondary{background:transparent; border-color:var(--border); color:var(--text);}
+  .btn.ok{background:var(--ok); color:#08160f;}
+  .btn.warn{background:var(--warn); color:#1a1309;}
+  .btn.err{background:var(--err);}
+  .btn.block{width:100%;}
+  
+
+
+
+  
+  /* Spacing helpers */
+  .mt-8{margin-top:8px;} .mt-12{margin-top:12px;} .mt-16{margin-top:16px;}
+  .gap-8{gap:8px;} .gap-12{gap:12px;}
+  

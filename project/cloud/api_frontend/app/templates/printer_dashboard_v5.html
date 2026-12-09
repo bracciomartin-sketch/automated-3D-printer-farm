@@ -1,0 +1,1988 @@
+{% extends "base.html" %}
+
+{% block head %}
+<style>
+  .printer-v5-page {
+    max-width: 1700px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .card-v5 {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+
+  .printer-title-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .printer-title-heading-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .printer-title-heading-wrap .printer-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .v5-back-to-global {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 1.25rem;
+    line-height: 1;
+    transition: color 0.15s, background 0.15s, border-color 0.15s;
+  }
+
+  .v5-back-to-global:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--border);
+  }
+
+  /* Status border on title card: green=online, red=offline/error/failed/blocked, blue=printing/cleaning */
+  .printer-title-card.v5-status-border-online {
+    border: 3px solid #19c37d !important;
+  }
+  .printer-title-card.v5-status-border-offline {
+    border: 3px solid #ef4146 !important;
+  }
+  .printer-title-card.v5-status-border-active {
+    border: 3px solid #3b82f6 !important;
+  }
+
+  .printer-title {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.2;
+    color: var(--text);
+  }
+
+  .printer-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+  }
+
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+
+  .printer-status-reason {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .layout-v5 {
+    display: grid;
+    grid-template-columns: 280px minmax(600px, 1fr) 320px;
+    grid-template-rows: auto auto;
+    gap: 20px;
+    grid-template-areas:
+      "system main job"
+      "filament main job";
+  }
+
+  .system-card { grid-area: system; }
+  .filament-card { grid-area: filament; }
+  .filament-unblock-block {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .filament-unblock-note {
+    margin: 0 0 10px 0;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .filament-unblock-block .btn-placeholder {
+    width: 100%;
+  }
+  .main-card { grid-area: main; padding: 0; overflow: hidden; min-height: 640px; }
+  .job-card { grid-area: job; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+  .section-title {
+    margin: 0 0 12px 0;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .kv-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 12px;
+    font-size: 14px;
+  }
+
+  .job-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .job-progress-track {
+    width: 100%;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .job-progress-fill {
+    height: 100%;
+    width: calc(var(--progress-pct, 0) * 1%);
+    background: linear-gradient(90deg, var(--ok), #22d3a8);
+    border-radius: 6px;
+    transition: width 0.35s ease;
+    min-width: 0;
+  }
+
+  .kv-list .k {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .kv-list .v {
+    color: var(--text);
+    word-break: break-word;
+  }
+
+  .job-card-print-controls {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  .job-card-print-controls h4 {
+    margin: 0 0 10px 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .job-card-print-controls .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .job-card-print-controls .button-row form {
+    display: inline;
+  }
+
+  .tabs-v5 {
+    display: flex;
+    gap: 8px;
+    padding: 12px 12px 0 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tab-btn-v5 {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 14px;
+    border-radius: 10px 10px 0 0;
+    padding: 10px 14px;
+    cursor: pointer;
+  }
+
+  .tab-btn-v5.active {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border);
+    border-bottom-color: transparent;
+  }
+
+  .tab-panels-v5 {
+    padding: 16px;
+    min-height: 560px;
+  }
+
+  .tab-panel-v5 {
+    display: none;
+    height: 100%;
+  }
+
+  .tab-panel-v5.active {
+    display: block;
+  }
+
+  .panel-grid {
+    display: grid;
+    gap: 16px;
+  }
+
+  .panel-grid.compact {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    align-items: start;
+  }
+
+  .panel-block {
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .panel-block h4 {
+    margin: 0 0 10px 0;
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  .panel-block label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .panel-block select,
+  .panel-block input[type="number"] {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    padding: 8px 10px;
+    margin-bottom: 10px;
+  }
+
+  .panel-block input[type="text"] {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    padding: 8px 10px;
+    margin-bottom: 10px;
+  }
+
+  .control-subtitle {
+    margin: 12px 0 6px 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .fan-control-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .fan-slider {
+    flex: 1;
+    accent-color: var(--ok);
+  }
+
+  .fan-value {
+    min-width: 44px;
+    text-align: right;
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  .command-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .error-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+  }
+
+  .error-modal {
+    width: min(520px, 92vw);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+  }
+
+  .error-modal h3 {
+    margin: 0 0 8px 0;
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  .error-modal textarea {
+    width: 100%;
+    min-height: 120px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    padding: 8px 10px;
+    resize: vertical;
+  }
+
+  .error-modal-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+
+  .command-row input[type="text"] {
+    flex: 1;
+    margin-bottom: 0;
+  }
+
+  .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .button-col {
+    display: grid;
+    gap: 8px;
+  }
+
+  .btn-placeholder {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 12px;
+    min-width: 110px;
+    cursor: pointer;
+  }
+
+  .btn-placeholder.primary {
+    background: var(--ok);
+    color: #08160f;
+    border-color: transparent;
+  }
+
+  .btn-placeholder.warn {
+    background: #ffa500;
+    color: #fff;
+    border-color: transparent;
+  }
+
+  .btn-placeholder.info {
+    background: #3b82f6;
+    color: #fff;
+    border-color: transparent;
+  }
+
+  .btn-placeholder.danger {
+    background: var(--err);
+    color: #fff;
+    border-color: transparent;
+  }
+
+  .btn-placeholder:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .split-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .queue-tabs-v5 {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  #tab-queue .queue-tabs-v5 {
+    margin-top: 4px;
+  }
+
+  .queue-tab-btn {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--muted);
+    padding: 6px 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .queue-tab-btn.active {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .queue-tab-panel {
+    display: none;
+  }
+
+  .queue-tab-panel.active {
+    display: block;
+  }
+
+  /* Queue tables (v4-style) */
+  .queue-table-wrap {
+    overflow-x: auto;
+    width: 100%;
+    max-height: 480px;
+    overflow-y: auto;
+  }
+
+  .queue-table-v5 {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    table-layout: auto;
+  }
+
+  .queue-table-v5 thead th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    z-index: 1;
+  }
+
+  .queue-table-v5 tbody td {
+    padding: 10px 8px;
+    border-bottom: 1px dashed var(--border);
+    vertical-align: middle;
+    color: var(--text);
+    font-size: 12px;
+  }
+
+  .queue-table-v5 tbody td.mono {
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .queue-table-v5 tbody tr:hover {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  /* Robot-arm style: status badges + failed row (printer queue / cleanup) */
+  .queue-table-v5 .badge-status {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .queue-table-v5 .badge-failed {
+    background: rgba(239, 65, 70, 0.2);
+    color: #ef4146;
+  }
+  /* Same blue for queued, cleaning, completed, stored, pending, etc. */
+  .queue-table-v5 .badge-v5-blue {
+    background: rgba(59, 130, 246, 0.2);
+    color: #3b82f6;
+  }
+  .queue-table-v5 tbody tr.failed-task-row td {
+    border-top: 1px solid rgba(239, 65, 70, 0.5);
+    border-bottom: 1px solid rgba(239, 65, 70, 0.5) !important;
+    background: rgba(239, 65, 70, 0.05);
+  }
+  .queue-table-v5 tbody tr.failed-task-row td:first-child {
+    border-left: 2px solid #ef4146;
+  }
+  .queue-table-v5 tbody tr.failed-task-row:hover td {
+    background: rgba(239, 65, 70, 0.08);
+  }
+
+  .queue-table-v5 .filament-depletion-row td {
+    padding: 0;
+    border: none;
+    border-bottom: none;
+    vertical-align: middle;
+  }
+
+  .queue-table-v5 .filament-depletion-line {
+    height: 3px;
+    background: var(--err);
+    margin: 4px 0;
+  }
+
+  .queue-table-v5 .file-cell {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Filament type + color (aligned with global dashboard) */
+  .v5-filament-spool-block {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .v5-filament-spool-label {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin: 0;
+  }
+
+  .v5-filament-spool-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .v5-filament-type-color-box {
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 120px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .v5-filament-type-color-box .v5-filament-type-text {
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .v5-filament-type-color-box .v5-filament-color-text {
+    font-size: 11px;
+    font-weight: 500;
+    opacity: 0.92;
+  }
+
+  .v5-filament-type-color-box .v5-filament-color-text:empty {
+    display: none;
+  }
+
+  .muted-text {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .queue-placeholder,
+  .job-placeholder,
+  .camera-placeholder {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* Popup Notification Styles */
+  .notification-popup {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    min-width: 300px;
+    max-width: 500px;
+    padding: 16px 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    animation: slideIn 0.3s ease-out;
+    font-size: 14px;
+  }
+
+  .notification-popup.error {
+    background-color: #f44336;
+    color: white;
+  }
+
+  .notification-popup.warning {
+    background-color: #ff9800;
+    color: white;
+  }
+  
+  .notification-popup.success {
+    background-color: #4caf50;
+    color: white;
+  }
+
+  .notification-popup .close-btn {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    padding: 0;
+    margin-left: 15px;
+    opacity: 0.8;
+    transition: opacity 0.2s;
+  }
+
+  .notification-popup .close-btn:hover {
+    opacity: 1;
+  }
+
+  @keyframes slideIn {
+    from {
+      transform: translateX(400px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes slideOut {
+    from {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    to {
+      transform: translateX(400px);
+      opacity: 0;
+    }
+  }
+
+  .notification-popup.hiding {
+    animation: slideOut 0.3s ease-in forwards;
+  }
+
+  @media (max-width: 1400px) {
+    .layout-v5 {
+      grid-template-columns: 280px 1fr;
+      grid-template-areas:
+        "system main"
+        "filament main"
+        "job job";
+    }
+  }
+
+  @media (max-width: 980px) {
+    .layout-v5 {
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "system"
+        "filament"
+        "main"
+        "job";
+    }
+    .main-card {
+      min-height: 520px;
+    }
+    .split-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set printer_status_lower = (items.printer.status or "")|lower %}
+{% set is_queued = items.printer.queue_enabled == True %}
+{% set current_job = items.printer.current_queue_entry if items and items.printer and items.printer.current_queue_entry else None %}
+{% set active_queue = items.printer.queue_groups.pending_queued if items and items.printer and items.printer.queue_groups and items.printer.queue_groups.pending_queued else [] %}
+{% set finished_queue = items.printer.queue_groups.finished if items and items.printer and items.printer.queue_groups and items.printer.queue_groups.finished else [] %}
+{% set blocked_reason = (items.printer.blocked_reason or "")|lower %}
+{% set is_blocked_cleaning = printer_status_lower == 'blocked' and blocked_reason in ('cleaning', 'cleanup') %}
+{% set is_error = printer_status_lower in ('error', 'offline') %}
+{% set title_card_border_class = 'v5-status-border-active' if (printer_status_lower in ('printing', 'cleaning') or is_blocked_cleaning) else ('v5-status-border-offline' if (is_error or printer_status_lower == 'failed' or (printer_status_lower == 'blocked' and not is_blocked_cleaning)) else 'v5-status-border-online') %}
+<div class="printer-v5-page" data-is-queued="{{ 'true' if is_queued else 'false' }}" data-octoprint-id="{{ items.octoprint_id }}" data-printer-id="{{ items.printer.printer_id }}">
+  <div class="card-v5 printer-title-card {{ title_card_border_class }}">
+    <div class="printer-title-heading-wrap">
+      <a href="/admin/global_dashboard/v4" class="v5-back-to-global" title="Global dashboard" aria-label="Back to global dashboard">←</a>
+      <h1 class="printer-title">{{ items.printer.name if items and items.printer else "Printer Name" }}</h1>
+    </div>
+    <div class="printer-status">
+      <span class="status-dot"></span>
+      <span>{{ items.printer.status if items and items.printer and items.printer.status else "Unknown" }}</span>
+      {% if printer_status_lower == 'blocked' and blocked_reason %}
+        <span class="printer-status-reason">{{ blocked_reason|replace('_', ' ')|upper }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="layout-v5">
+    <section class="card-v5 system-card">
+      <h3 class="section-title">System</h3>
+      <div class="kv-list">
+        <div class="k">Host</div>
+        <div class="v">{{ items.ip if items and items.ip else "---" }}</div>
+        <div class="k">Port</div>
+        <div class="v">{{ items.port if items and items.port else "---" }}</div>
+        <div class="k">Octoprint</div>
+        <div class="v">{{ items.status if items and items.status else "---" }}</div>
+        <div class="k">Queue</div>
+        <div class="v">{{ "Enabled" if is_queued else "Disabled" }}</div>
+        <div class="k">Serial</div>
+        <div class="v">{{ items.printer.serial_port if items and items.printer else "---" }}</div>
+        <div class="k">Position</div>
+        <div class="v">{{ items.printer.position if items and items.printer and items.printer.position else "—" }}</div>
+      </div>
+    </section>
+
+    <section class="card-v5 filament-card">
+      <h3 class="section-title">Filament</h3>
+      <div class="v5-filament-spool-block">
+        <div class="v5-filament-spool-label">Filament spool</div>
+        <div class="v5-filament-spool-details">
+          {% if items.spool and (items.spool.filament_type or items.spool.filament_color) %}
+          <div class="v5-filament-type-color-box" data-color-name="{{ items.spool.filament_color.name if items.spool and items.spool.filament_color else '' }}">
+            <span class="v5-filament-type-text">{{ items.spool.filament_type.name if items.spool and items.spool.filament_type else "—" }}</span>
+            {% if items.spool and items.spool.filament_color %}
+            <span class="v5-filament-color-text">{{ items.spool.filament_color.name }}</span>
+            {% endif %}
+          </div>
+          {% else %}
+          <span class="muted-text">—</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="kv-list">
+        <div class="k">Plugin active</div>
+        <div class="v">{% if not items or not items.spool %}—{% elif items.spool.plugin_actif %}Yes{% else %}No{% endif %}</div>
+        <div class="k">Remaining</div>
+        <div class="v">{{ items.spool.filament_grams if items and items.spool and items.spool.filament_grams else "---" }} g</div>
+        <div class="k">Queued Jobs Required</div>
+        <div class="v">{{ "%.0f"|format(total_filament_grams_queued|default(0)) }} g</div>
+      </div>
+      {% if printer_status_lower == 'blocked' and blocked_reason == 'filament_check_error' %}
+      <div class="filament-unblock-block">
+        <p class="filament-unblock-note">
+          Blocked: not enough filament for the next job. After loading filament, use the button below to read live grams from the OctoPrint plugin and, if sufficient, unblock and resume the queue (same checks as the server).
+        </p>
+        <form id="filament-unblock-form" action="/admin/printer_dashboard/unblock_printer/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post"></form>
+        <button type="button" class="btn-placeholder primary" id="filament-verify-resume-btn">Check OctoPrint filament &amp; resume queue</button>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="card-v5 main-card">
+      <div class="tabs-v5" role="tablist" aria-label="Printer action tabs">
+        <button class="tab-btn-v5 active" data-tab-target="tab-controls" role="tab" aria-selected="true">Controls</button>
+        <button class="tab-btn-v5" data-tab-target="tab-options" role="tab" aria-selected="false">Options</button>
+        <button class="tab-btn-v5" data-tab-target="tab-camera" role="tab" aria-selected="false">Camera</button>
+        <button class="tab-btn-v5" data-tab-target="tab-queue" role="tab" aria-selected="false">Queue</button>
+      </div>
+
+      <div class="tab-panels-v5">
+        <div id="tab-controls" class="tab-panel-v5 active" role="tabpanel">
+          <div class="panel-grid compact">
+            <div class="panel-block">
+              <h4>Axis Movement</h4>
+              <form id="move-axis-form" action="/admin/printer_dashboard/move_axis/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+                <label for="axis_value">Step Size (mm)</label>
+                <select name="axis_value" id="axis_value" {% if is_queued %}disabled{% endif %}>
+                  <option value="0.1">0.1 mm</option>
+                  <option value="1" selected>1 mm</option>
+                  <option value="10">10 mm</option>
+                  <option value="100">100 mm</option>
+                </select>
+                <input type="hidden" name="axis" id="move-axis-input" value="x">
+                <input type="hidden" name="direction" id="move-direction-input" value="up">
+                <div class="button-row">
+                  <button type="button" class="btn-placeholder axis-btn" data-axis="x" data-dir="up" {% if is_queued %}disabled{% endif %}>X+</button>
+                  <button type="button" class="btn-placeholder axis-btn" data-axis="x" data-dir="down" {% if is_queued %}disabled{% endif %}>X-</button>
+                  <button type="button" class="btn-placeholder axis-btn" data-axis="y" data-dir="up" {% if is_queued %}disabled{% endif %}>Y+</button>
+                  <button type="button" class="btn-placeholder axis-btn" data-axis="y" data-dir="down" {% if is_queued %}disabled{% endif %}>Y-</button>
+                  <button type="button" class="btn-placeholder axis-btn" data-axis="z" data-dir="up" {% if is_queued %}disabled{% endif %}>Z+</button>
+                  <button type="button" class="btn-placeholder axis-btn" data-axis="z" data-dir="down" {% if is_queued %}disabled{% endif %}>Z-</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel-block">
+              <h4>Home</h4>
+              <form
+                id="home-form-v5"
+                action="/admin/printer_dashboard/move_home/{{ items.octoprint_id }}/{{ items.printer.printer_id }}"
+                method="post"
+                data-api-url="/admin/printer_dashboard/api/printers/{{ items.printer.printer_id }}/actions/home"
+              >
+                <label for="home-axis">Home Axis</label>
+                <select id="home-axis" name="axis" {% if is_queued %}disabled{% endif %}>
+                  <option value="x">X Axis</option>
+                  <option value="y">Y Axis</option>
+                  <option value="z">Z Axis</option>
+                  <option value="all" selected>All Axes</option>
+                </select>
+                <button type="submit" class="btn-placeholder primary" {% if is_queued %}disabled{% endif %}>Home</button>
+              </form>
+            </div>
+
+            <div class="panel-block">
+              <h4>Motors</h4>
+              <div class="button-col">
+                <form action="/admin/printer_dashboard/enable_printer/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+                  <button type="submit" class="btn-placeholder primary" {% if is_queued %}disabled{% endif %}>Enable Motors</button>.
+                </form>
+                <form action="/admin/printer_dashboard/disable_printer/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+                  <button type="submit" class="btn-placeholder danger" {% if is_queued %}disabled{% endif %}>Disable Motors</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="panel-block">
+              <h4>Fan Control</h4>
+              <div class="fan-control-row">
+                <input type="range" id="fan-speed-v5" min="0" max="100" value="0" class="fan-slider" {% if is_queued %}disabled{% endif %}>
+                <span class="fan-value" id="fan-value-v5">0%</span>
+              </div>
+              <button type="button" class="btn-placeholder info" id="set-fan-btn-v5" {% if is_queued %}disabled{% endif %}>Set Fan Speed</button>
+            </div>
+
+            <div class="panel-block">
+              <h4>Preheat</h4>
+              <label for="preheat-target-v5">Target</label>
+              <select id="preheat-target-v5" {% if is_queued %}disabled{% endif %}>
+                <option value="bed">Bed</option>
+                <option value="nozzle">Nozzle</option>
+              </select>
+              <label for="preheat-temperature-v5">Temperature (°C)</label>
+              <input type="number" id="preheat-temperature-v5" min="0" max="300" value="60" {% if is_queued %}disabled{% endif %}>
+              <button type="button" class="btn-placeholder primary" id="preheat-btn-v5" {% if is_queued %}disabled{% endif %}>Preheat</button>
+            </div>
+
+            <div class="panel-block">
+              <h4>Send Command</h4>
+              <div class="command-row">
+                <input type="text" id="command-input-v5" placeholder="Enter G-code (e.g., G28, M104 S200)" {% if is_queued %}disabled{% endif %}>
+                <button type="button" id="send-command-btn-v5" class="btn-placeholder warn" {% if is_queued %}disabled{% endif %}>Send</button>
+              </div>
+            </div>
+
+            <div class="panel-block">
+              <h4>System function</h4>
+              <form action="/admin/printer_dashboard/unblock_printer/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+                <button type="submit" class="btn-placeholder primary" {% if printer_status_lower != 'blocked' %}disabled{% endif %} style="width: 100%;">Unblock &amp; resume</button>
+              </form>
+              <p class="filament-unblock-note" style="margin-top: 12px;">If the part was removed manually, finish the cleanup in the queue without waiting for the robot arm.</p>
+              <form
+                action="/admin/printer_dashboard/manual_complete_cleanup/{{ items.octoprint_id }}/{{ items.printer.printer_id }}"
+                method="post"
+                onsubmit="return confirm('Mark this cleanup as completed in the queue? Use only if the part was cleared manually.');"
+              >
+                <button
+                  type="submit"
+                  class="btn-placeholder warn"
+                  {% if not is_blocked_cleaning %}disabled{% endif %}
+                  style="width: 100%; margin-top: 0;"
+                >Complete cleanup manually</button>
+              </form>
+            </div>
+
+            <div class="panel-block">
+              <h4>Test</h4>
+              <form action="/admin/printer_dashboard/test/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+                <label for="test-error-nmb-v5">Error number</label>
+                <input
+                  type="number"
+                  id="test-error-nmb-v5"
+                  name="error_nmb"
+                  min="1"
+                  max="15"
+                  value="1"
+                  {% if is_queued %}disabled{% endif %}
+                >
+                <button type="submit" id="test-btn-v5" class="btn-placeholder" {% if is_queued %}disabled{% endif %}>test</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-options" class="tab-panel-v5" role="tabpanel" aria-hidden="true">
+          <div class="panel-grid compact">
+            <div class="panel-block">
+              <h4>Queue On/Off</h4>
+              <div class="button-col">
+                <button type="button" id="enable-queue-btn-v5" class="btn-placeholder info" {% if is_queued %}disabled{% endif %}>Enable Queue</button>
+                <button type="button" id="disable-queue-btn-v5" class="btn-placeholder danger" {% if not is_queued %}disabled{% endif %}>Disable Queue</button>
+              </div>
+            </div>
+            <div class="panel-block">
+              <h4>Queue Agenda</h4>
+              <div class="button-col">
+                <form action="/admin/printer_dashboard/{{ items.octoprint_id }}/{{ items.printer.printer_id }}/queue_agenda" method="get">
+                  <button type="submit" class="btn-placeholder info">Queue agenda</button>
+                </form>
+              </div>
+            </div>
+            <div class="panel-block">
+              <h4>Printer</h4>
+              <div class="button-col">
+                <button type="button" id="connect-btn-v5" class="btn-placeholder info" {% if printer_status_lower != 'offline' %}disabled{% endif %}>Connect</button>
+                <button type="button" id="disconnect-btn-v5" class="btn-placeholder danger" {% if printer_status_lower != 'online' %}disabled{% endif %}>Disconnect</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <div id="tab-camera" class="tab-panel-v5" role="tabpanel" aria-hidden="true">
+          <div class="panel-block">
+            <h4>Camera</h4>
+            <p class="camera-placeholder">Camera integration placeholder for later implementation.</p>
+            {# Not used now
+            <img src="..." alt="Printer camera stream">
+            #}
+          </div>
+        </div>
+
+        <div id="tab-queue" class="tab-panel-v5" role="tabpanel" aria-hidden="true">
+          <div class="queue-tabs-v5" role="tablist" aria-label="Queue tabs">
+            <button type="button" class="queue-tab-btn active" data-queue-tab="queue-tab-queued" role="tab" aria-selected="true">Queued</button>
+            <button type="button" class="queue-tab-btn" data-queue-tab="queue-tab-finished" role="tab" aria-selected="false">Finished</button>
+          </div>
+
+          <div id="queue-tab-queued" class="queue-tab-panel active" role="tabpanel">
+            {% if active_queue %}
+              <div class="queue-table-wrap">
+                <table class="queue-table-v5">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>File</th>
+                      <th>Status</th>
+                      <th>Est. Start</th>
+                      <th>Est. Finish</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for q in active_queue %}
+                      {% if filament_depletion_before_index is not none and loop.index == filament_depletion_before_index %}
+                      <tr class="filament-depletion-row">
+                        <td colspan="5"><div class="filament-depletion-line" title="Filament depletion: jobs below this line may not have enough filament"></div></td>
+                      </tr>
+                      {% endif %}
+                      {% set qst = ((q.status if q.status else 'pending')|string)|lower %}
+                      <tr class="{{ 'failed-task-row' if qst == 'failed' else '' }}">
+                        <td class="mono">{{ loop.index }}</td>
+                        <td class="mono file-cell" title="{{ q.job.file.filename if q.job and q.job.file else 'Unknown file' }}">{{ q.job.file.filename if q.job and q.job.file else "Unknown file" }}</td>
+                        <td>
+                          {% if qst == 'failed' %}
+                            <span class="badge-status badge-failed">{{ q.status if q.status else "failed" }}</span>
+                          {% else %}
+                            <span class="badge-status badge-v5-blue">{{ q.status if q.status else "pending" }}</span>
+                          {% endif %}
+                        </td>
+                        <td class="mono">{{ q.estimated_start|dash_dt if q.estimated_start else "—" }}</td>
+                        <td class="mono">{{ q.estimated_finish|dash_dt if q.estimated_finish else "—" }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <p class="muted-text">No queued jobs for this machine.</p>
+            {% endif %}
+          </div>
+
+          <div id="queue-tab-finished" class="queue-tab-panel" role="tabpanel" aria-hidden="true">
+            {% if finished_queue %}
+              <div class="queue-table-wrap">
+                <table class="queue-table-v5">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>File</th>
+                      <th>Job status</th>
+                      <th>Real Start</th>
+                      <th>Real Finish</th>
+                      <th>Cleanup</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for q in finished_queue %}
+                      {% set jst = ((q.job.status if q.job and q.job.status else 'unknown')|string)|lower %}
+                      {% set row = namespace(failed=false) %}
+                      {% if jst == 'failed' %}{% set row.failed = true %}{% endif %}
+                      {% if q.cleanup_tasks %}
+                        {% for ct in q.cleanup_tasks %}
+                          {% if (ct.status|string)|lower == 'failed' %}{% set row.failed = true %}{% endif %}
+                        {% endfor %}
+                      {% endif %}
+                      <tr class="{{ 'failed-task-row' if row.failed else '' }}">
+                        <td class="mono">{{ q.queue_id }}</td>
+                        <td class="mono file-cell" title="{{ q.job.file.filename if q.job and q.job.file else 'Unknown file' }}">{{ q.job.file.filename if q.job and q.job.file else "Unknown file" }}</td>
+                        <td>
+                          {% if jst == 'failed' %}
+                            <span class="badge-status badge-failed">{{ q.job.status if q.job and q.job.status else "—" }}</span>
+                          {% else %}
+                            <span class="badge-status badge-v5-blue">{{ q.job.status if q.job and q.job.status else "—" }}</span>
+                          {% endif %}
+                        </td>
+                        <td class="mono">{{ q.real_start|dash_dt if q.real_start else "—" }}</td>
+                        <td class="mono">{{ q.real_finish|dash_dt if q.real_finish else "—" }}</td>
+                        <td>
+                          {% if q.cleanup_tasks %}
+                            {% for ct in q.cleanup_tasks %}
+                              {% set cst = (ct.status|string)|lower %}
+                              {% if cst == 'failed' %}
+                                <span class="badge-status badge-failed">{{ ct.status }}</span>
+                              {% else %}
+                                <span class="badge-status badge-v5-blue">{{ ct.status }}</span>
+                              {% endif %}
+                              {% if not loop.last %}<span class="muted-text">, </span>{% endif %}
+                            {% endfor %}
+                          {% else %}
+                            —
+                          {% endif %}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <p class="muted-text">No finished jobs for this machine.</p>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card-v5 job-card">
+      <h3 class="section-title">Job</h3>
+      {% if current_job and current_job.job %}
+        {% set _p = (current_job.percentage_done if current_job.percentage_done is not none else 0)|float %}
+        {% if _p < 0 %}{% set pct = 0 %}{% elif _p > 100 %}{% set pct = 100 %}{% else %}{% set pct = _p %}{% endif %}
+        <div class="kv-list">
+          <div class="k">File</div>
+          <div class="v mono">{{ current_job.job.file.filename if current_job.job.file else (current_job.job.file_path if current_job.job.file_path else "---") }}</div>
+          <div class="k">User</div>
+          <div class="v mono">{{ current_job.job.user.email if current_job.job.user else "—" }}</div>
+          <div class="k">Progress</div>
+          <div class="v">
+            <div class="job-progress-wrap">
+              <div class="job-progress-track" role="progressbar" aria-valuenow="{{ pct|round(1) }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="job-progress-fill" style="--progress-pct: {{ pct }}"></div>
+              </div>
+              <span class="mono" style="font-size: 13px;">{{ (pct|round(1)) ~ '%' }}</span>
+            </div>
+          </div>
+          <div class="k">Time left</div>
+          <div class="v">{{ format_seconds_hms(current_job.print_time_left) }}</div>
+          <div class="k">Elapsed</div>
+          <div class="v">{{ format_seconds_hms(current_job.print_time) }}</div>
+        </div>
+      {% else %}
+        <p class="job-placeholder">No active job for this machine.</p>
+      {% endif %}
+      <div class="job-card-print-controls">
+        <h4>Print controls</h4>
+        <div class="button-row">
+          <form action="/admin/printer_dashboard/start_print/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+            <button type="submit" class="btn-placeholder primary" {% if is_queued %}disabled{% endif %}>Start</button>
+          </form>
+          <form action="/admin/printer_dashboard/pause_print/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+            <button type="submit" class="btn-placeholder warn" {% if is_queued %}disabled{% endif %}>Pause</button>
+          </form>
+          <form action="/admin/printer_dashboard/resume_print/{{ items.octoprint_id }}/{{ items.printer.printer_id }}" method="post">
+            <button type="submit" class="btn-placeholder info" {% if is_queued %}disabled{% endif %}>Resume</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div id="notification-container"></div>
+</div>
+
+<div class="error-modal-backdrop" id="disable-queue-modal-backdrop" style="display: none;">
+  <div class="error-modal" role="dialog" aria-modal="true" aria-labelledby="disable-queue-modal-title">
+    <h3 id="disable-queue-modal-title">Disable printer queue?</h3>
+    <p id="disable-queue-modal-message" class="muted-text" style="margin: 12px 0;"></p>
+    <div class="error-modal-actions">
+      <button type="button" class="btn-placeholder" id="disable-queue-modal-decline">Decline</button>
+      <button type="button" class="btn-placeholder danger" id="disable-queue-modal-accept">Accept</button>
+    </div>
+  </div>
+</div>
+
+<div class="error-modal-backdrop" id="enable-queue-modal-backdrop" style="display: none;">
+  <div class="error-modal" role="dialog" aria-modal="true" aria-labelledby="enable-queue-modal-title" style="max-width: 560px;">
+    <h3 id="enable-queue-modal-title">Enable printer queue</h3>
+    <p id="enable-queue-modal-intro" class="muted-text" style="margin: 8px 0 12px 0;"></p>
+    <div id="enable-queue-modal-list-wrap" class="queue-table-wrap" style="max-height: 240px; margin-bottom: 12px;">
+      <table class="queue-table-v5">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>File</th>
+            <th>Est. Start</th>
+            <th>Est. Finish</th>
+          </tr>
+        </thead>
+        <tbody id="enable-queue-modal-list">
+        </tbody>
+      </table>
+    </div>
+    <p id="enable-queue-modal-empty" class="muted-text" style="margin: 8px 0 12px 0; display: none;">No blocked jobs in queue.</p>
+    <div class="error-modal-actions">
+      <button type="button" class="btn-placeholder" id="enable-queue-modal-cancel">Cancel</button>
+      <button type="button" class="btn-placeholder danger" id="enable-queue-modal-delete">Delete queues</button>
+      <button type="button" class="btn-placeholder primary" id="enable-queue-modal-accept">Accept (resume)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function showNotification(message, type = 'success') {
+    const container = document.getElementById('notification-container');
+    if (!container) return;
+    
+    const popup = document.createElement('div');
+    popup.className = `notification-popup ${type}`;
+    
+    const messageSpan = document.createElement('span');
+    messageSpan.textContent = message;
+    
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'close-btn';
+    closeBtn.innerHTML = '×';
+    closeBtn.onclick = () => hideNotification(popup);
+    
+    popup.appendChild(messageSpan);
+    popup.appendChild(closeBtn);
+    container.appendChild(popup);
+    
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+      hideNotification(popup);
+    }, 5000);
+  }
+
+  function hideNotification(popup) {
+    popup.classList.add('hiding');
+    setTimeout(() => {
+      if (popup.parentNode) {
+        popup.parentNode.removeChild(popup);
+      }
+    }, 300);
+  }
+
+  /** Match server dash_dt for enable-queue modal rows (dd-mm-yy HH:MM:SS). */
+  function formatDashDtJs(iso) {
+    if (!iso) return "—";
+    try {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) {
+        const s = String(iso);
+        return s.length >= 19 ? s.slice(0, 19).replace("T", " ") : s;
+      }
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const yy = String(d.getFullYear()).slice(-2);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mi = String(d.getMinutes()).padStart(2, "0");
+      const ss = String(d.getSeconds()).padStart(2, "0");
+      return `${dd}-${mm}-${yy} ${hh}:${mi}:${ss}`;
+    } catch (e) {
+      return String(iso);
+    }
+  }
+
+  function getFilamentColorHexV5(colorName) {
+    const name = (colorName || "").toLowerCase();
+    const colorHexMap = {
+      red: "#ef4444", green: "#22c55e", blue: "#3b82f6", yellow: "#eab308", orange: "#f97316",
+      purple: "#8b5cf6", pink: "#ec4899", black: "#1f2937", white: "#f8fafc",
+      gray: "#6b7280", grey: "#6b7280", brown: "#92400e", cyan: "#06b6d4"
+    };
+    return colorHexMap[name] || "#8b5cf6";
+  }
+
+  function textColorForBackgroundV5(hex) {
+    const h = (hex || "").replace("#", "");
+    if (h.length !== 6) return "#fff";
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    const y = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return y > 0.55 ? "#0f172a" : "#fff";
+  }
+
+  function applyV5FilamentTypeColorBoxes() {
+    document.querySelectorAll(".v5-filament-type-color-box[data-color-name]").forEach((el) => {
+      const raw = el.getAttribute("data-color-name") || "";
+      const hex = raw.trim() ? getFilamentColorHexV5(raw) : "rgba(255,255,255,0.12)";
+      const fg = raw.trim() ? textColorForBackgroundV5(hex) : "var(--text)";
+      el.style.background = hex;
+      el.style.color = fg;
+      el.querySelectorAll(".v5-filament-type-text, .v5-filament-color-text").forEach((span) => {
+        span.style.color = fg;
+      });
+    });
+  }
+
+  let printerDashboardV5RefreshInFlight = false;
+  let printerDashboardV5RefreshTimer = null;
+
+  function printerDashboardV5PauseAutoRefresh() {
+    const eb = document.getElementById("enable-queue-modal-backdrop");
+    const db = document.getElementById("disable-queue-modal-backdrop");
+    if (eb && eb.style.display === "flex") return true;
+    if (db && db.style.display === "flex") return true;
+    return false;
+  }
+
+  function printerDashboardV5IsUserEditing() {
+    const active = document.activeElement;
+    if (!active || !active.closest) return false;
+    if (!active.closest(".printer-v5-page")) return false;
+    const tag = active.tagName?.toLowerCase();
+    return tag === "input" || tag === "textarea" || tag === "select";
+  }
+
+  async function refreshPrinterDashboardV5({ force = false } = {}) {
+    if (printerDashboardV5RefreshInFlight) return;
+    if (!force) {
+      if (document.hidden) return;
+      if (printerDashboardV5PauseAutoRefresh()) return;
+      if (printerDashboardV5IsUserEditing()) return;
+    }
+    const currentRoot = document.querySelector(".printer-v5-page");
+    if (!currentRoot) return;
+    const activeId = document.activeElement?.id || null;
+    printerDashboardV5RefreshInFlight = true;
+    try {
+      const response = await fetch(window.location.pathname + window.location.search, {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "X-Requested-With": "fetch" }
+      });
+      if (!response.ok) return;
+      const html = await response.text();
+      const nextDoc = new DOMParser().parseFromString(html, "text/html");
+      const nextRoot = nextDoc.querySelector(".printer-v5-page");
+      if (!nextRoot) return;
+      currentRoot.replaceWith(nextRoot);
+      initPrinterDashboardV5();
+      if (activeId) {
+        const nextActive = document.getElementById(activeId);
+        if (nextActive && nextActive.focus) nextActive.focus();
+      }
+    } catch (error) {
+      console.error("Printer dashboard refresh failed:", error);
+    } finally {
+      printerDashboardV5RefreshInFlight = false;
+    }
+  }
+
+  function initPrinterDashboardV5() {
+    // Check URL parameters for success/error messages
+    const params = new URLSearchParams(window.location.search);
+    const success = params.get('success');
+    const warning = params.get('warning');
+    const error = params.get('error');
+    const traceId = params.get('trace_id');
+    
+    if (success) {
+      showNotification(decodeURIComponent(success), 'success');
+    }
+    if (warning) {
+      showNotification(decodeURIComponent(warning), 'warning');
+    }
+    if (error) {
+      let errorMessage = decodeURIComponent(error);
+      if (traceId) {
+        errorMessage += ` (Trace ID: ${traceId})`;
+      }
+      showNotification(errorMessage, 'error');
+    }
+    
+    // Legacy command_error support just in case
+    if (params.get("command_error") === "1") {
+      let errorMessage = params.get("command_error_msg") || "Command has an error";
+      const cmdTraceId = params.get("command_trace_id");
+      const errorType = params.get("error_type");
+      if (errorType) errorMessage = `${errorType}: ${errorMessage}`;
+      if (cmdTraceId) errorMessage += ` (Trace ID: ${cmdTraceId})`;
+      showNotification(errorMessage, 'error');
+      
+      params.delete("command_error");
+      params.delete("command_error_msg");
+      params.delete("command_trace_id");
+      params.delete("error_type");
+    }
+
+    if (success || warning || error) {
+      params.delete('success');
+      params.delete('warning');
+      params.delete('error');
+      params.delete('trace_id');
+    }
+
+    const tabQuery = params.get("tab");
+    const qsubQuery = params.get("qsub");
+    params.delete("tab");
+    params.delete("qsub");
+
+    const nextQuery = params.toString();
+    const pathOnly = window.location.pathname;
+    const frag = window.location.hash || "";
+    const afterClean = (nextQuery ? `${pathOnly}?${nextQuery}` : pathOnly) + frag;
+    if (`${pathOnly}${window.location.search}${frag}` !== afterClean) {
+      window.history.replaceState({}, "", afterClean);
+    }
+
+    const pageRootEarly = document.querySelector(".printer-v5-page");
+    const storageKeyMain = `printer_dashboard_v5_tab_${pageRootEarly?.dataset?.octoprintId || ""}_${pageRootEarly?.dataset?.printerId || ""}`;
+    const storageKeyQueue = `printer_dashboard_v5_qtab_${pageRootEarly?.dataset?.octoprintId || ""}_${pageRootEarly?.dataset?.printerId || ""}`;
+    const VALID_MAIN = new Set(["tab-controls", "tab-options", "tab-camera", "tab-queue"]);
+    const VALID_QUEUE = new Set(["queue-tab-queued", "queue-tab-finished"]);
+
+    function mapTabQuery(raw) {
+      if (!raw) return null;
+      const s = String(raw).trim().toLowerCase();
+      const short = { controls: "tab-controls", options: "tab-options", camera: "tab-camera", queue: "tab-queue" };
+      if (short[s]) return short[s];
+      if (VALID_MAIN.has(s)) return s;
+      return null;
+    }
+
+    function mapQsubQuery(raw) {
+      if (!raw) return null;
+      const s = String(raw).trim().toLowerCase();
+      if (s === "queued" || s === "queue") return "queue-tab-queued";
+      if (s === "finished") return "queue-tab-finished";
+      if (VALID_QUEUE.has(s)) return s;
+      return null;
+    }
+
+    const tabButtons = document.querySelectorAll(".tab-btn-v5");
+    const tabPanels = document.querySelectorAll(".tab-panel-v5");
+    const queueTabButtons = document.querySelectorAll(".queue-tab-btn");
+    const queueTabPanels = document.querySelectorAll(".queue-tab-panel");
+
+    function activateMainTab(targetId) {
+      if (!VALID_MAIN.has(targetId)) return;
+      tabButtons.forEach((btn) => {
+        btn.classList.remove("active");
+        btn.setAttribute("aria-selected", "false");
+      });
+      tabPanels.forEach((panel) => {
+        panel.classList.remove("active");
+        panel.setAttribute("aria-hidden", "true");
+      });
+      const btn = document.querySelector(`.tab-btn-v5[data-tab-target="${targetId}"]`);
+      const targetPanel = document.getElementById(targetId);
+      if (btn) {
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
+      }
+      if (targetPanel) {
+        targetPanel.classList.add("active");
+        targetPanel.setAttribute("aria-hidden", "false");
+      }
+      try {
+        sessionStorage.setItem(storageKeyMain, targetId);
+      } catch (e) {}
+      const path = window.location.pathname + window.location.search;
+      if (window.history.replaceState) {
+        window.history.replaceState(null, "", path + "#" + targetId);
+      }
+    }
+
+    function activateQueueTab(targetId) {
+      if (!VALID_QUEUE.has(targetId)) return;
+      queueTabButtons.forEach((btn) => {
+        btn.classList.remove("active");
+        btn.setAttribute("aria-selected", "false");
+      });
+      queueTabPanels.forEach((panel) => {
+        panel.classList.remove("active");
+        panel.setAttribute("aria-hidden", "true");
+      });
+      const btn = document.querySelector(`.queue-tab-btn[data-queue-tab="${targetId}"]`);
+      const targetPanel = document.getElementById(targetId);
+      if (btn) {
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
+      }
+      if (targetPanel) {
+        targetPanel.classList.add("active");
+        targetPanel.setAttribute("aria-hidden", "false");
+      }
+      try {
+        sessionStorage.setItem(storageKeyQueue, targetId);
+      } catch (e) {}
+    }
+
+    tabButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const target = button.getAttribute("data-tab-target");
+        if (!target) return;
+        activateMainTab(target);
+      });
+    });
+
+    queueTabButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const target = button.getAttribute("data-queue-tab");
+        if (!target) return;
+        activateQueueTab(target);
+      });
+    });
+
+    let mainId = mapTabQuery(tabQuery);
+    const hashMain = (window.location.hash || "").replace(/^#/, "");
+    if (!mainId && VALID_MAIN.has(hashMain)) mainId = hashMain;
+    if (!mainId) {
+      try {
+        mainId = sessionStorage.getItem(storageKeyMain);
+      } catch (e) {}
+    }
+    if (!mainId || !VALID_MAIN.has(mainId)) mainId = "tab-controls";
+    activateMainTab(mainId);
+
+    if (mainId === "tab-queue") {
+      let qId = mapQsubQuery(qsubQuery);
+      if (!qId) {
+        try {
+          qId = sessionStorage.getItem(storageKeyQueue);
+        } catch (e) {}
+      }
+      if (!qId || !VALID_QUEUE.has(qId)) qId = "queue-tab-queued";
+      activateQueueTab(qId);
+    }
+
+    const axisForm = document.getElementById("move-axis-form");
+    const axisInput = document.getElementById("move-axis-input");
+    const directionInput = document.getElementById("move-direction-input");
+    const axisButtons = document.querySelectorAll(".axis-btn");
+    axisButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (!axisForm || !axisInput || !directionInput) return;
+        axisInput.value = button.dataset.axis || "x";
+        directionInput.value = button.dataset.dir || "up";
+        axisForm.submit();
+      });
+    });
+
+    const pageRoot = pageRootEarly || document.querySelector(".printer-v5-page");
+    const octoprintId = pageRoot?.dataset?.octoprintId || "";
+    const printerId = pageRoot?.dataset?.printerId || "";
+    const isQueued = pageRoot?.dataset?.isQueued === "true";
+
+    const homeForm = document.getElementById("home-form-v5");
+    const homeAxis = document.getElementById("home-axis");
+
+    if (homeForm && homeAxis) {
+      homeForm.addEventListener("submit", async (event) => {
+        if (isQueued) return;
+        event.preventDefault();
+        const axis = homeAxis.value || "all";
+        const axes = axis === "all" ? ["x", "y", "z"] : [axis];
+        const apiUrl = homeForm.dataset.apiUrl;
+        const submitBtn = homeForm.querySelector("button[type='submit']");
+        const originalText = submitBtn?.textContent || "Home";
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Homing...";
+        }
+        try {
+          const response = await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ axes }),
+            credentials: "same-origin"
+          });
+          if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.detail || "Failed to home axes");
+          }
+          await response.json();
+          refreshPrinterDashboardV5({ force: true });
+        } catch (error) {
+          openErrorModal(`Error homing axes: ${error.message}`);
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalText;
+          }
+        }
+      });
+    }
+
+    async function postSimpleAction(url) {
+      const response = await fetch(url, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.detail || "Action failed");
+      }
+      return response.json();
+    }
+
+    const filamentVerifyBtn = document.getElementById("filament-verify-resume-btn");
+    const filamentUnblockForm = document.getElementById("filament-unblock-form");
+    if (filamentVerifyBtn && filamentUnblockForm) {
+      filamentVerifyBtn.addEventListener("click", async () => {
+        filamentVerifyBtn.disabled = true;
+        try {
+          const resp = await fetch(
+            `/admin/printer_dashboard/api/filament_resume_preview/${octoprintId}/${printerId}`,
+            { credentials: "same-origin" }
+          );
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            alert(data.detail || "Could not read filament preview");
+            return;
+          }
+          const delta = data.filament_delta_grams != null ? Number(data.filament_delta_grams) : 10;
+          const pg = data.plugin_filament_grams;
+          const ng = data.next_job_filament_grams;
+          const pluginLine =
+            pg != null
+              ? `OctoPrint plugin reports ${Number(pg).toFixed(1)} g remaining.`
+              : "Could not read filament from the OctoPrint plugin (LocalAPI telemetry).";
+          let jobLine;
+          if (ng == null) {
+            jobLine = "No queued job waiting; unblocking will clear the printer block.";
+          } else {
+            jobLine = `Next queued job needs ${Number(ng).toFixed(1)} g (plus ${delta} g safety margin).`;
+          }
+          if (!data.ok) {
+            alert([pluginLine, jobLine, data.error || "Telemetry incomplete"].filter(Boolean).join("\n"));
+            return;
+          }
+          if (data.enough_for_next_job) {
+            const msg = [pluginLine, jobLine, "", "Unblock the printer and resume the queue?"].join("\n");
+            if (window.confirm(msg)) {
+              filamentUnblockForm.submit();
+            }
+          } else {
+            alert(
+              [pluginLine, jobLine, "", "Not enough filament yet for the queue check. Load filament or fix the plugin reading, then try again."].join("\n")
+            );
+          }
+        } catch (err) {
+          alert(`Failed to check filament: ${err && err.message ? err.message : err}`);
+        } finally {
+          filamentVerifyBtn.disabled = false;
+        }
+      });
+    }
+
+    const connectBtn = document.getElementById("connect-btn-v5");
+    const disconnectBtn = document.getElementById("disconnect-btn-v5");
+    const enableQueueBtn = document.getElementById("enable-queue-btn-v5");
+    const disableQueueBtn = document.getElementById("disable-queue-btn-v5");
+
+    if (connectBtn) {
+      connectBtn.addEventListener("click", async () => {
+        connectBtn.disabled = true;
+        try {
+          await postSimpleAction(`/admin/printer_dashboard/connect_printer/${octoprintId}/${printerId}`);
+          refreshPrinterDashboardV5({ force: true });
+        } catch (error) {
+          alert(`Connect failed: ${error.message}`);
+        } finally {
+          connectBtn.disabled = false;
+        }
+      });
+    }
+
+    if (disconnectBtn) {
+      disconnectBtn.addEventListener("click", async () => {
+        disconnectBtn.disabled = true;
+        try {
+          await postSimpleAction(`/admin/printer_dashboard/disconnect_printer/${octoprintId}/${printerId}`);
+          refreshPrinterDashboardV5({ force: true });
+        } catch (error) {
+          alert(`Disconnect failed: ${error.message}`);
+        } finally {
+          disconnectBtn.disabled = false;
+        }
+      });
+    }
+
+    const enableQueueBackdrop = document.getElementById("enable-queue-modal-backdrop");
+    const enableQueueList = document.getElementById("enable-queue-modal-list");
+    const enableQueueListWrap = document.getElementById("enable-queue-modal-list-wrap");
+    const enableQueueEmpty = document.getElementById("enable-queue-modal-empty");
+    const enableQueueCancel = document.getElementById("enable-queue-modal-cancel");
+    const enableQueueDelete = document.getElementById("enable-queue-modal-delete");
+    const enableQueueAccept = document.getElementById("enable-queue-modal-accept");
+
+    const enableQueueIntro = document.getElementById("enable-queue-modal-intro");
+    const openEnableQueueModal = (blockedQueues) => {
+      enableQueueList.innerHTML = "";
+      const hasBlocked = blockedQueues && blockedQueues.length > 0;
+      if (!hasBlocked) {
+        enableQueueListWrap.style.display = "none";
+        enableQueueEmpty.style.display = "block";
+        enableQueueEmpty.textContent = "No blocked jobs in queue. Enable the queue.";
+        if (enableQueueIntro) enableQueueIntro.textContent = "";
+        if (enableQueueDelete) enableQueueDelete.style.display = "none";
+      } else {
+        enableQueueListWrap.style.display = "block";
+        enableQueueEmpty.style.display = "none";
+        if (enableQueueIntro) enableQueueIntro.textContent = "The following jobs will be resumed:";
+        if (enableQueueDelete) enableQueueDelete.style.display = "";
+        blockedQueues.forEach((q, i) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td class="mono">${i + 1}</td><td class="mono file-cell" title="${(q.filename || "Unknown").replace(/"/g, "&quot;")}">${(q.filename || "Unknown").replace(/</g, "&lt;")}</td><td class="mono">${formatDashDtJs(q.estimated_start)}</td><td class="mono">${formatDashDtJs(q.estimated_finish)}</td>`;
+          enableQueueList.appendChild(tr);
+        });
+      }
+      if (enableQueueAccept) enableQueueAccept.disabled = false;
+      if (enableQueueDelete) enableQueueDelete.disabled = false;
+      enableQueueBackdrop.style.display = "flex";
+    };
+
+    const closeEnableQueueModal = () => {
+      enableQueueBackdrop.style.display = "none";
+    };
+
+    const enableQueueWithAction = async (deleteBlocked) => {
+      const resp = await fetch(`/admin/printer_dashboard/enable_printer_queue_api/${octoprintId}/${printerId}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delete_blocked: deleteBlocked })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err.detail || "Enable queue failed");
+      }
+      return resp.json();
+    };
+
+    if (enableQueueCancel) {
+      enableQueueCancel.addEventListener("click", closeEnableQueueModal);
+    }
+    if (enableQueueBackdrop) {
+      enableQueueBackdrop.addEventListener("click", (event) => {
+        if (event.target === enableQueueBackdrop) closeEnableQueueModal();
+      });
+    }
+
+    if (enableQueueAccept) {
+      enableQueueAccept.addEventListener("click", async () => {
+        enableQueueAccept.disabled = true;
+        if (enableQueueDelete) enableQueueDelete.disabled = true;
+        try {
+          await enableQueueWithAction(false);
+          closeEnableQueueModal();
+          refreshPrinterDashboardV5({ force: true });
+        } catch (error) {
+          alert(`Enable queue failed: ${error.message}`);
+          enableQueueAccept.disabled = false;
+          if (enableQueueDelete) enableQueueDelete.disabled = false;
+        }
+      });
+    }
+
+    if (enableQueueDelete) {
+      enableQueueDelete.addEventListener("click", async () => {
+        enableQueueAccept.disabled = true;
+        enableQueueDelete.disabled = true;
+        try {
+          await enableQueueWithAction(true);
+          closeEnableQueueModal();
+          refreshPrinterDashboardV5({ force: true });
+        } catch (error) {
+          alert(`Enable queue failed: ${error.message}`);
+          if (enableQueueAccept) enableQueueAccept.disabled = false;
+          enableQueueDelete.disabled = false;
+        }
+      });
+    }
+
+    if (enableQueueBtn) {
+      enableQueueBtn.addEventListener("click", async () => {
+        enableQueueBtn.disabled = true;
+        try {
+          const resp = await fetch(`/admin/printer_dashboard/api/blocked_queues/${octoprintId}/${printerId}`, {
+            method: "GET",
+            credentials: "same-origin"
+          });
+          if (!resp.ok) throw new Error("Failed to fetch blocked queues");
+          const data = await resp.json();
+          openEnableQueueModal(data.blocked_queues || []);
+        } catch (error) {
+          alert(`Failed to get blocked queues: ${error.message}`);
+        } finally {
+          enableQueueBtn.disabled = false;
+        }
+      });
+    }
+
+    const disableQueueBackdrop = document.getElementById("disable-queue-modal-backdrop");
+    const disableQueueMessage = document.getElementById("disable-queue-modal-message");
+    const disableQueueDecline = document.getElementById("disable-queue-modal-decline");
+    const disableQueueAccept = document.getElementById("disable-queue-modal-accept");
+
+    const openDisableQueueModal = (queueCount) => {
+      const countText = queueCount === 0
+        ? "no jobs"
+        : (queueCount === 1 ? "1 job" : `${queueCount} jobs`);
+      disableQueueMessage.textContent = `This printer has ${countText} in its queue. Disabling the queue will set them all to blocked. Accept to continue?`;
+      if (disableQueueAccept) disableQueueAccept.disabled = false;
+      disableQueueBackdrop.style.display = "flex";
+    };
+
+    const closeDisableQueueModal = () => {
+      disableQueueBackdrop.style.display = "none";
+    };
+
+    if (disableQueueDecline) {
+      disableQueueDecline.addEventListener("click", closeDisableQueueModal);
+    }
+    if (disableQueueBackdrop) {
+      disableQueueBackdrop.addEventListener("click", (event) => {
+        if (event.target === disableQueueBackdrop) closeDisableQueueModal();
+      });
+    }
+
+    if (disableQueueAccept) {
+      disableQueueAccept.addEventListener("click", async () => {
+        disableQueueAccept.disabled = true;
+        try {
+          await postSimpleAction(`/admin/printer_dashboard/disable_printer_queue_api/${octoprintId}/${printerId}`);
+          closeDisableQueueModal();
+          refreshPrinterDashboardV5({ force: true });
+        } catch (error) {
+          alert(`Disable queue failed: ${error.message}`);
+          disableQueueAccept.disabled = false;
+        }
+      });
+    }
+
+    if (disableQueueBtn) {
+      disableQueueBtn.addEventListener("click", async () => {
+        disableQueueBtn.disabled = true;
+        try {
+          const resp = await fetch(`/admin/printer_dashboard/api/queue_count/${octoprintId}/${printerId}`, {
+            method: "GET",
+            credentials: "same-origin"
+          });
+          if (!resp.ok) throw new Error("Failed to fetch queue count");
+          const data = await resp.json();
+          const queueCount = data.queue_count ?? 0;
+          openDisableQueueModal(queueCount);
+        } catch (error) {
+          alert(`Failed to get queue count: ${error.message}`);
+        } finally {
+          disableQueueBtn.disabled = false;
+        }
+      });
+    }
+
+    const fanSlider = document.getElementById("fan-speed-v5");
+    const fanValue = document.getElementById("fan-value-v5");
+    const setFanBtn = document.getElementById("set-fan-btn-v5");
+
+    if (fanSlider && fanValue) {
+      fanSlider.addEventListener("input", () => {
+        fanValue.textContent = `${fanSlider.value}%`;
+      });
+    }
+
+    if (setFanBtn) {
+      setFanBtn.addEventListener("click", async () => {
+        if (isQueued || setFanBtn.disabled) return;
+        const speed = parseInt(fanSlider?.value || "0", 10);
+        setFanBtn.disabled = true;
+        const originalText = setFanBtn.textContent;
+        setFanBtn.textContent = "Setting...";
+        try {
+          const response = await fetch(`/admin/printer_dashboard/set_fan_speed/${octoprintId}/${printerId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ speed }),
+            credentials: "same-origin"
+          });
+          if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.detail || "Failed to set fan speed");
+          }
+          await response.json();
+        } catch (error) {
+          openErrorModal(`Error setting fan speed: ${error.message}`);
+        } finally {
+          setFanBtn.disabled = false;
+          setFanBtn.textContent = originalText;
+        }
+      });
+    }
+
+    const preheatBtn = document.getElementById("preheat-btn-v5");
+    const preheatTarget = document.getElementById("preheat-target-v5");
+    const preheatTemperature = document.getElementById("preheat-temperature-v5");
+
+    if (preheatBtn) {
+      preheatBtn.addEventListener("click", async () => {
+        if (isQueued || preheatBtn.disabled) return;
+        const target = preheatTarget?.value || "bed";
+        const temperature = parseInt(preheatTemperature?.value || "0", 10);
+        if (Number.isNaN(temperature) || temperature < 0 || temperature > 300) {
+          alert("Temperature must be between 0 and 300°C");
+          return;
+        }
+        preheatBtn.disabled = true;
+        const originalText = preheatBtn.textContent;
+        preheatBtn.textContent = "Preheating...";
+        try {
+          const response = await fetch(`/admin/printer_dashboard/preheat/${octoprintId}/${printerId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ temperature, target }),
+            credentials: "same-origin"
+          });
+          if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.detail || "Failed to preheat");
+          }
+          const result = await response.json();
+          if (result?.message) {
+            openErrorModal(result.message);
+          }
+        } catch (error) {
+          openErrorModal(`Error preheating: ${error.message}`);
+        } finally {
+          preheatBtn.disabled = false;
+          preheatBtn.textContent = originalText;
+        }
+      });
+    }
+
+    const commandInput = document.getElementById("command-input-v5");
+    const sendCommandBtn = document.getElementById("send-command-btn-v5");
+
+    if (commandInput && sendCommandBtn) {
+      commandInput.addEventListener("keypress", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          if (!sendCommandBtn.disabled) {
+            sendCommandBtn.click();
+          }
+        }
+      });
+
+      sendCommandBtn.addEventListener("click", async () => {
+        if (isQueued || sendCommandBtn.disabled) return;
+        const command = commandInput.value.trim();
+        if (!command) {
+          alert("Please enter a command");
+          return;
+        }
+        sendCommandBtn.disabled = true;
+        commandInput.disabled = true;
+        const originalText = sendCommandBtn.textContent;
+        sendCommandBtn.textContent = "Sending...";
+        try {
+          const response = await fetch(`/admin/printer_dashboard/send_command/${octoprintId}/${printerId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ command }),
+            credentials: "same-origin"
+          });
+          if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.detail || "Failed to send command");
+          }
+          await response.json();
+          commandInput.value = "";
+          commandInput.focus();
+        } catch (error) {
+          openErrorModal(`Error sending command: ${error.message}`);
+        } finally {
+          sendCommandBtn.disabled = false;
+          commandInput.disabled = false;
+          sendCommandBtn.textContent = originalText;
+        }
+      });
+    }
+
+    applyV5FilamentTypeColorBoxes();
+  }
+
+  function startPrinterDashboardV5AutoRefresh() {
+    if (printerDashboardV5RefreshTimer) return;
+    printerDashboardV5RefreshTimer = setInterval(() => {
+      refreshPrinterDashboardV5();
+    }, 1000);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initPrinterDashboardV5();
+    startPrinterDashboardV5AutoRefresh();
+  });
+</script>
+{% endblock %}

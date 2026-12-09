@@ -1,0 +1,80 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: api_frontend/Dockerfile
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: Frontend
+      DB_PATH: ${DB_PATH}
+      UPLOAD_DIR: ${UPLOAD_DIR}
+      PROFILES_PATH: ${PROFILES_PATH}
+      SQLITE_JOURNAL_MODE: ${SQLITE_JOURNAL_MODE}
+      GMAIL_EMAIL: ${GMAIL_EMAIL}
+      GMAIL_PASS: ${GMAIL_PASS}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+    volumes:
+      - ./database:/database
+      - ./uploads:/uploads:rw
+      - ./common/printer_profiles:/printer_profiles:rw
+      - ./api_frontend/logs:/app/logs:rw
+      - ./api_frontend/app:/app
+      - ./common:/app/common
+    restart: unless-stopped
+
+  queue:
+    build:
+      context: .
+      dockerfile: api_queue/Dockerfile
+      args:
+        PRUSASLICER_APPIMAGE: prusaslicer/appimage/PrusaSlicer-2.8.1+linux-x64-newer-distros-GTK3-202409181416.AppImage
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "8001:8000"
+    environment:
+      APP_NAME: Queue
+      DB_PATH: /database/database.db
+      SQLITE_JOURNAL_MODE: ${SQLITE_JOURNAL_MODE}
+      UPLOAD_DIR: ${UPLOAD_DIR}
+      PROFILES_PATH: ${PROFILES_PATH}
+      GMAIL_EMAIL: ${GMAIL_EMAIL}
+      GMAIL_PASS: ${GMAIL_PASS}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      SLICER_MAX_PARALLEL: ${SLICER_MAX_PARALLEL:-3}
+    volumes:
+      - ./database:/database
+      - ./uploads:/uploads:rw
+      - ./common/printer_profiles:/printer_profiles:rw
+      - ./api_queue/logs:/app/logs:rw
+      - ./api_queue/app:/app
+      - ./common:/app/common
+    restart: unless-stopped
+
+  alive:
+    build:
+      context: .
+      dockerfile: api_alive/Dockerfile
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "8002:8000"
+    environment:
+      APP_NAME: Alive
+      DB_PATH: /database/database.db
+      UPLOAD_DIR: ${UPLOAD_DIR}
+      SQLITE_JOURNAL_MODE: ${SQLITE_JOURNAL_MODE}
+      GMAIL_EMAIL: ${GMAIL_EMAIL}
+      GMAIL_PASS: ${GMAIL_PASS}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+    volumes:
+      - ./database:/database
+      - ./uploads:/uploads:rw
+      - ./api_alive/logs:/app/logs:rw
+    restart: unless-stopped

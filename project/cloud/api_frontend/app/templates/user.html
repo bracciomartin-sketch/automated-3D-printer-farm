@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+
+{% block head %}
+<style>
+  .profile-page {
+    max-width: 1700px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .profile-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 12px);
+    padding: 16px;
+    text-align: left;
+  }
+
+  .user-title-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: 3px solid var(--border);
+  }
+  .user-title-card.admin-border { border-color: #3b82f6 !important; }
+  .user-title-card.user-border { border-color: #19c37d !important; }
+
+  .user-title {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.2;
+    color: var(--text);
+  }
+
+  .user-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 12px;
+    text-transform: capitalize;
+  }
+
+  .profile-layout {
+    display: grid;
+    grid-template-columns: 320px minmax(600px, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 20px;
+    grid-template-areas:
+      "info main"
+      "stats main"
+      "logout main";
+  }
+
+  .info-card { grid-area: info; }
+  .stats-card { grid-area: stats; }
+  .logout-card { grid-area: logout; }
+  .main-card { grid-area: main; padding: 0; overflow: hidden; min-height: 640px; }
+
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+  .section-title {
+    margin: 0 0 12px 0;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .kv-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 12px;
+    font-size: 14px;
+  }
+
+  .kv-list .k {
+    color: var(--muted, #a1a1aa);
+    font-weight: 600;
+  }
+
+  .kv-list .v {
+    color: var(--text);
+    word-break: break-word;
+  }
+
+  .profile-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 12px 12px 0 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .profile-tab-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted, #a1a1aa);
+    font-weight: 600;
+    font-size: 14px;
+    border-radius: 10px 10px 0 0;
+    padding: 10px 14px;
+    cursor: pointer;
+  }
+
+  .profile-tab-btn.active {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border);
+    border-bottom-color: transparent;
+  }
+
+  .profile-tab-panels {
+    padding: 16px;
+    min-height: 560px;
+  }
+
+  .profile-tab-panel {
+    display: none;
+    height: 100%;
+  }
+
+  .profile-tab-panel.active {
+    display: block;
+  }
+
+  .jobs-table-wrap {
+    overflow-x: auto;
+    width: 100%;
+    max-height: 600px;
+    overflow-y: auto;
+  }
+
+  .profile-jobs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    table-layout: auto;
+  }
+
+  .profile-jobs-table thead th {
+    text-align: left;
+    color: var(--muted, #a1a1aa);
+    font-weight: 600;
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    z-index: 1;
+  }
+
+  .profile-jobs-table tbody td {
+    padding: 10px 8px;
+    border-bottom: 1px dashed var(--border);
+    vertical-align: middle;
+    color: var(--text);
+  }
+
+  .profile-jobs-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .profile-jobs-table .file-cell {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .status-badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: bold;
+    text-transform: uppercase;
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+  .status-completed, .status-stored { background-color: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+  .status-failed, .status-error { background-color: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+  .status-printing { background-color: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+  .status-queued, .status-pending { background-color: rgba(234, 179, 8, 0.15); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.3); }
+
+  .stat-block {
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  
+  .stat-block h4 {
+    margin: 0 0 6px 0;
+    font-size: 12px;
+    color: var(--muted, #a1a1aa);
+    text-transform: uppercase;
+  }
+
+  .stat-block .value {
+    font-size: 24px;
+    font-weight: bold;
+  }
+  
+  .val-completed { color: #4ade80; }
+  .val-failed { color: #f87171; }
+  .val-pending { color: #facc15; }
+
+  .muted-text {
+    color: var(--muted, #a1a1aa);
+    font-size: 14px;
+  }
+
+  .btn-logout {
+    display: block;
+    width: 100%;
+    text-align: center;
+    padding: 12px;
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+    transition: all 0.2s;
+  }
+
+  .btn-logout:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+  }
+
+  @media (max-width: 980px) {
+    .profile-layout {
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "info"
+        "stats"
+        "main"
+        "logout";
+    }
+    .main-card {
+      min-height: 520px;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set role_border = 'admin-border' if user.type == 'admin' else 'user-border' %}
+<div class="profile-page">
+  <div class="profile-card user-title-card {{ role_border }}">
+    <h1 class="user-title">My Profile</h1>
+    <div class="user-badge">
+      <span class="status-dot" style="width: 10px; height: 10px; border-radius: 50%; background: var(--ok, #19c37d); display: inline-block;"></span>
+      <span>Role: {{ user.type }}</span>
+    </div>
+  </div>
+
+  <div class="profile-layout">
+    <section class="profile-card info-card">
+      <h3 class="section-title">User Info</h3>
+      <div class="kv-list">
+        <div class="k">Email</div>
+        <div class="v">{{ user_info.email }}</div>
+        <div class="k">User ID</div>
+        <div class="v mono">{{ user_info.id }}</div>
+      </div>
+    </section>
+
+    <section class="profile-card stats-card">
+      <h3 class="section-title">Jobs Overview</h3>
+      <div class="stat-block">
+        <h4>Finished</h4>
+        <div class="value val-completed">{{ stats.completed }}</div>
+      </div>
+      <div class="stat-block">
+        <h4>Failed</h4>
+        <div class="value val-failed">{{ stats.failed }}</div>
+      </div>
+      <div class="stat-block" style="margin-bottom: 0;">
+        <h4>To Be Printed</h4>
+        <div class="value val-pending">{{ stats.pending }}</div>
+      </div>
+    </section>
+
+    <section class="profile-card logout-card" style="padding: 16px;">
+      <a href="/auth/logout" class="btn-logout">Log Out</a>
+    </section>
+
+    <section class="profile-card main-card">
+      <div class="profile-tabs" role="tablist" aria-label="Jobs tabs">
+        <button class="profile-tab-btn active" data-tab-target="tab-completed" role="tab" aria-selected="true">Completed Jobs</button>
+        <button class="profile-tab-btn" data-tab-target="tab-pending" role="tab" aria-selected="false">Queued / Printing</button>
+      </div>
+
+      <div class="profile-tab-panels">
+        <div id="tab-completed" class="profile-tab-panel active" role="tabpanel">
+          {% if completed_jobs %}
+          <div class="jobs-table-wrap">
+            <table class="profile-jobs-table">
+              <thead>
+                <tr>
+                  <th>Filename</th>
+                  <th>Status</th>
+                  <th>Finished At</th>
+                  <th>Time Taken</th>
+                  <th>Printer</th>
+                  <th>Stock Position</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for job in completed_jobs %}
+                <tr>
+                  <td class="file-cell mono" title="{{ job.file.filename if job.file else job.file_name | default('Unknown') }}">{{ job.file.filename if job.file else job.file_name | default('Unknown') }}</td>
+                  <td><span class="status-badge status-{{ job.status|lower }}">{{ job.status }}</span></td>
+                  <td class="mono">
+                    {% if job.queue and job.queue.real_finish %}
+                      {{ job.queue.real_finish.strftime('%Y-%m-%d %H:%M') }}
+                    {% else %}
+                      ---
+                    {% endif %}
+                  </td>
+                  <td class="mono">
+                    {% if job.queue and job.queue.real_print_time_s %}
+                      {% set mins = (job.queue.real_print_time_s / 60) | int %}
+                      {% set hrs = (mins / 60) | int %}
+                      {% set rmins = mins % 60 %}
+                      {% if hrs > 0 %}{{ hrs }}h {% endif %}{{ rmins }}m
+                    {% else %}
+                      ---
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if job.queue and job.queue.printer %}
+                      {{ job.queue.printer.name }}
+                    {% else %}
+                      ---
+                    {% endif %}
+                  </td>
+                  <td class="mono">{{ job.stock_position if job.stock_position else '---' }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+            <p class="muted-text">No completed jobs found.</p>
+          {% endif %}
+        </div>
+
+        <div id="tab-pending" class="profile-tab-panel" role="tabpanel" aria-hidden="true">
+          {% if pending_jobs %}
+          <div class="jobs-table-wrap">
+            <table class="profile-jobs-table">
+              <thead>
+                <tr>
+                  <th>Filename</th>
+                  <th>Status</th>
+                  <th>Printer</th>
+                  <th>Est. Start Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for job in pending_jobs %}
+                <tr>
+                  <td class="file-cell mono" title="{{ job.file.filename if job.file else job.file_name | default('Unknown') }}">{{ job.file.filename if job.file else job.file_name | default('Unknown') }}</td>
+                  <td><span class="status-badge status-{{ job.status|lower }}">{{ job.status }}</span></td>
+                  <td>
+                    {% if job.queue and job.queue.printer %}
+                      {{ job.queue.printer.name }}
+                    {% else %}
+                      Any / Unassigned
+                    {% endif %}
+                  </td>
+                  <td class="mono">
+                    {% if job.queue and job.queue.estimated_start %}
+                      {{ job.queue.estimated_start.strftime('%Y-%m-%d %H:%M') }}
+                    {% else %}
+                      ---
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+            <p class="muted-text" style="padding: 16px;">No pending jobs found.</p>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const tabButtons = document.querySelectorAll(".profile-tab-btn");
+    const tabPanels = document.querySelectorAll(".profile-tab-panel");
+
+    tabButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const target = button.getAttribute("data-tab-target");
+        if (!target) return;
+
+        tabButtons.forEach((btn) => {
+          btn.classList.remove("active");
+          btn.setAttribute("aria-selected", "false");
+        });
+
+        tabPanels.forEach((panel) => {
+          panel.classList.remove("active");
+          panel.setAttribute("aria-hidden", "true");
+        });
+
+        button.classList.add("active");
+        button.setAttribute("aria-selected", "true");
+
+        const targetPanel = document.getElementById(target);
+        if (targetPanel) {
+          targetPanel.classList.add("active");
+          targetPanel.setAttribute("aria-hidden", "false");
+        }
+      });
+    });
+  });
+</script>
+{% endblock %}

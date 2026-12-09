@@ -1,0 +1,1201 @@
+{% extends "base.html" %}
+
+{% block head %}
+    <title>Submit STL File - Upload G-code</title>
+    <style>
+        .upload-container {
+            max-width: 1400px;
+            margin: 40px auto;
+            padding: 0 20px;
+            display: grid;
+            grid-template-columns: 1fr 1.5fr;
+            gap: 24px;
+        }
+
+        .right-side-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            min-width: 0;
+        }
+
+        @media (max-width: 900px) {
+            .upload-container {
+                grid-template-columns: 1fr;
+            }
+            .right-side-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .upload-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 32px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .upload-card h2 {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--text);
+            margin: 0 0 24px 0;
+            text-align: center;
+        }
+
+        .form-group {
+            margin-bottom: 24px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 8px;
+        }
+
+        .form-group input[type="file"] {
+            width: 100%;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .form-group input[type="file"]:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: var(--brand);
+        }
+
+        .form-group input[type="file"]::file-selector-button {
+            padding: 8px 16px;
+            margin-right: 12px;
+            background: var(--brand);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .form-group input[type="file"]::file-selector-button:hover {
+            background: var(--brand);
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        @media (max-width: 600px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .form-group select,
+        .form-group input[type="date"],
+        .form-group input[type="datetime-local"] {
+            width: 100%;
+            padding: 12px 16px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 14px;
+            transition: all 0.2s ease;
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+        }
+
+        .form-group select {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffffff' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 40px;
+        }
+
+        .form-group select:focus,
+        .form-group input[type="date"]:focus,
+        .form-group input[type="datetime-local"]:focus,
+        .form-group input[type="file"]:focus {
+            outline: none;
+            border-color: var(--brand);
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .form-group input[type="date"]::-webkit-calendar-picker-indicator,
+        .form-group input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
+            opacity: 0.7;
+        }
+
+        .form-group input[type="date"]::-webkit-calendar-picker-indicator:hover {
+            opacity: 1;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 14px 24px;
+            background: var(--brand);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-top: 8px;
+        }
+
+        .submit-btn:hover {
+            background: var(--brand);
+            opacity: 0.9;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+
+        .submit-btn:active {
+            transform: translateY(0);
+        }
+
+        .submit-btn:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+            box-shadow: none;
+            transform: none;
+        }
+
+        .form-group input[type="file"]:disabled,
+        .form-group select:disabled,
+        .form-group input[type="datetime-local"]:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .checkbox-option {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin-top: 10px;
+            color: var(--text);
+            font-size: 14px;
+            line-height: 1.4;
+            cursor: pointer;
+        }
+
+        .checkbox-option input[type="checkbox"] {
+            width: auto;
+            margin-top: 3px;
+            accent-color: var(--brand);
+            cursor: pointer;
+        }
+
+        .form-hint {
+            margin-top: 6px;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.4;
+        }
+
+        .deadline-warning {
+            background: rgba(255, 165, 0, 0.12);
+            border: 1px solid #ffa500;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin: 12px 0;
+            color: var(--text);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .upload-disabled-message {
+            margin-top: 12px;
+            padding: 12px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            color: var(--muted);
+            background: rgba(255, 255, 255, 0.03);
+            font-size: 13px;
+        }
+
+        /* Job Info Card */
+        .job-info-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-top: 24px;
+        }
+
+        .job-info-card h3 {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text);
+            margin: 0 0 20px 0;
+        }
+
+        .job-info-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px dashed var(--border);
+        }
+
+        .job-info-item:last-child {
+            border-bottom: none;
+        }
+
+        .job-info-label {
+            font-weight: 600;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .job-info-value {
+            color: var(--text);
+            font-size: 14px;
+            text-align: right;
+        }
+
+        /* Error Message */
+        .error-message {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid var(--err);
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+            color: var(--err);
+        }
+
+        .error-message strong {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        /* Confirmation Card */
+        .confirmation-card {
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-top: 24px;
+            border: 2px solid;
+        }
+
+        .confirmation-card.deadline-ok {
+            background: rgba(59, 130, 246, 0.1);
+            border-color: var(--brand);
+        }
+
+        .confirmation-card.deadline-too-early {
+            background: rgba(255, 165, 0, 0.1);
+            border-color: #ffa500;
+        }
+
+        .confirmation-card h4 {
+            font-size: 18px;
+            font-weight: 700;
+            margin: 0 0 16px 0;
+        }
+
+        .confirmation-card.deadline-ok h4 {
+            color: var(--brand);
+        }
+
+        .confirmation-card.deadline-too-early h4 {
+            color: #ffa500;
+        }
+
+        .confirmation-card p {
+            font-size: 15px;
+            color: var(--text);
+            margin-bottom: 12px;
+            line-height: 1.6;
+        }
+
+        .confirmation-timer {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            padding-bottom: 14px;
+            margin-bottom: 16px;
+            border-bottom: 1px dashed var(--border);
+        }
+
+        .confirmation-timer-label {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--muted);
+        }
+
+        .confirmation-timer-value {
+            font-size: 22px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.04em;
+        }
+
+        .confirmation-card.deadline-ok .confirmation-timer-value {
+            color: var(--brand);
+        }
+
+        .confirmation-card.deadline-too-early .confirmation-timer-value {
+            color: #ffa500;
+        }
+
+        .confirmation-time {
+            font-size: 20px;
+            font-weight: 700;
+            margin: 8px 0;
+        }
+
+        .confirmation-card.deadline-ok .confirmation-time {
+            color: var(--brand);
+        }
+
+        .confirmation-card.deadline-too-early .confirmation-time {
+            color: #ffa500;
+        }
+
+        .confirmation-buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .confirmation-btn {
+            flex: 1;
+            min-width: 140px;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .confirmation-btn.accept {
+            background: var(--ok);
+            color: #08160f;
+        }
+
+        .confirmation-btn.accept:hover {
+            background: #5cb85c;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3);
+        }
+
+        .confirmation-btn.reject {
+            background: var(--err);
+            color: #fff;
+        }
+
+        .confirmation-btn.reject:hover {
+            background: #dc3545;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(220, 53, 69, 0.3);
+        }
+
+        /* Status Card */
+        .status-card {
+            border-radius: var(--radius);
+            padding: 20px;
+            margin-top: 24px;
+            border: 2px solid;
+        }
+
+        .status-card.queued {
+            background: rgba(76, 175, 80, 0.1);
+            border-color: var(--ok);
+        }
+
+        .status-card.cancelled {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: var(--err);
+        }
+
+        .status-card.other {
+            background: rgba(59, 130, 246, 0.1);
+            border-color: var(--brand);
+        }
+
+        .status-card h4 {
+            font-size: 18px;
+            font-weight: 700;
+            margin: 0 0 12px 0;
+        }
+
+        .status-card.queued h4 {
+            color: var(--ok);
+        }
+
+        .status-card.cancelled h4 {
+            color: var(--err);
+        }
+
+        .status-card.other h4 {
+            color: var(--brand);
+        }
+
+        .status-card p {
+            color: var(--text);
+            font-size: 14px;
+            margin: 8px 0;
+        }
+
+        /* Instructions Box */
+        .instructions-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 32px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .instructions-card h2 {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--text);
+            margin: 0 0 24px 0;
+            text-align: center;
+        }
+
+        .instructions-box {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid var(--brand);
+            border-radius: 8px;
+            padding: 16px;
+            color: var(--text);
+        }
+
+        .instructions-box h3 {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--brand);
+            margin: 0 0 12px 0;
+        }
+
+        .instructions-box p {
+            font-size: 14px;
+            line-height: 1.6;
+            margin: 0;
+            color: var(--text);
+        }
+
+        /* Loading overlay during upload */
+        .upload-loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        .upload-loading-overlay.active {
+            display: flex;
+        }
+
+        .upload-loading-spinner {
+            width: 56px;
+            height: 56px;
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-top-color: var(--brand);
+            border-radius: 50%;
+            animation: upload-spin 0.9s linear infinite;
+        }
+
+        .upload-loading-text {
+            margin-top: 20px;
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        @keyframes upload-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Available Printers Box */
+        .printers-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .printers-card h2 {
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--text);
+            margin: 0 0 20px 0;
+            text-align: center;
+        }
+
+        .printer-item {
+            display: grid;
+            grid-template-columns: 1fr auto auto;
+            gap: 12px 16px;
+            align-items: center;
+            padding: 12px 16px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .printer-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .printer-name {
+            font-weight: 600;
+            color: var(--text);
+            font-size: 14px;
+        }
+
+        .printer-detail {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .printers-empty {
+            text-align: center;
+            color: var(--muted);
+            font-size: 14px;
+            padding: 24px;
+        }
+
+        .gcode-download-link {
+            color: var(--brand);
+            font-weight: 600;
+            text-decoration: underline;
+        }
+        .gcode-download-link:hover {
+            opacity: 0.9;
+        }
+
+        .preview-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin: 20px 0;
+        }
+
+        @media (max-width: 900px) {
+            .preview-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .preview-panel {
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        .preview-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            padding: 10px 12px 8px;
+        }
+
+        .preview-panel-header h5 {
+            margin: 0;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .preview-filename {
+            font-size: 11px;
+            color: var(--muted);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .preview-canvas {
+            position: relative;
+            height: 320px;
+            background: #0f172a;
+        }
+
+        .preview-canvas > div {
+            width: 100%;
+            height: 100%;
+        }
+
+        .preview-status {
+            padding: 8px 12px 10px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .preview-hint {
+            margin: -8px 0 16px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+<div class="upload-loading-overlay" id="upload-loading-overlay" aria-hidden="true">
+    <div class="upload-loading-spinner" aria-hidden="true"></div>
+    <span class="upload-loading-text">Processing</span>
+</div>
+
+<div class="upload-container">
+    <div class="upload-card">
+        <h2>Submit STL File</h2>
+        
+        <form action="/create-job/upload-job" method="post" enctype="multipart/form-data" class="upload-form" id="upload-form" data-can-upload="{{ '1' if can_upload else '0' }}">
+            <div class="form-group">
+                <label for="stl_file">Choose File</label>
+                <input type="file" id="stl_file" name="stl_file" accept=".stl" required {% if not can_upload %}disabled{% endif %}>
+            </div>
+    
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="filament_type">Material Type</label>
+                    <select id="filament_type" name="filament_type" required {% if not can_upload %}disabled{% endif %}>
+                        <option value="__any__">Any material type</option>
+                        {% if filament_types %}
+                            {% for filament_type in filament_types %}
+                                <option value="{{ filament_type }}">{{ filament_type }}</option>
+                            {% endfor %}
+                        {% endif %}
+                    </select>
+                </div>
+        
+                <div class="form-group">
+                    <label for="filament_color">Color</label>
+                    <select id="filament_color" name="filament_color" required {% if not can_upload %}disabled{% endif %}>
+                        <option value="__any__">Any color</option>
+                        {% if filament_options and filament_options.colors %}
+                            {% for color in filament_options.colors %}
+                                <option value="{{ color }}">{{ color }}</option>
+                            {% endfor %}
+                        {% endif %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="job_type">Job type</label>
+                    <select id="job_type" name="job_type" required {% if not can_upload %}disabled{% endif %}>
+                        <option value="normal">Normal</option>
+                        <option value="vip">VIP</option>
+                        <option value="on_site">On-site (same day)</option>
+                    </select>
+                    <div class="form-hint" id="job-type-hint">On-site is only available Monday–Friday, 08:00–17:00.</div>
+                </div>
+                <div class="form-group">
+                    <label for="deadline">Deadline</label>
+                    <input type="datetime-local" id="deadline" name="deadline" required {% if not can_upload %}disabled{% endif %}>
+                    <label class="checkbox-option" for="use_earliest_deadline">
+                        <input type="checkbox" id="use_earliest_deadline" name="use_earliest_deadline" value="1" {% if not can_upload %}disabled{% endif %}>
+                        <span>Use the earliest possible deadline</span>
+                    </label>
+                    <div class="form-hint" id="deadline-hint">Required, or check the box to take the earliest time the farm can finish.</div>
+                </div>
+            </div>
+
+            
+    
+            <button type="submit" class="submit-btn" {% if not can_upload %}disabled{% endif %}>Upload</button>
+            {% if not can_upload %}
+            <div class="upload-disabled-message">
+                No printers are currently available for the selected material options. Upload is disabled.
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="right-side-container">
+        <div class="instructions-card">
+            <h2>How to use this page</h2>
+            <div class="instructions-box">
+                <p>
+                    Upload your STL file, choose a job type and deadline (or check “Use the earliest possible deadline”),
+                    and optionally pick filament type and color.
+                    After uploading, please stay on this page while the file is sliced and scheduled.
+                    If your deadline is feasible, confirm the proposed finish time.
+                    If the farm cannot finish in time, you will see the earliest possible deadline and can accept or cancel.
+                    On-site jobs can only be submitted Monday–Friday between 08:00 and 17:00, and must fit the remaining staffed day.
+                </p>
+            </div>
+        </div>
+
+        <div class="printers-card">
+        <h2>Available Printers</h2>
+        {% if printers_with_filament and printers_with_filament|length > 0 %}
+            {% for p in printers_with_filament %}
+            <div class="printer-item">
+                <span class="printer-name">{{ p.printer_name }}</span>
+                <span class="printer-detail">{{ p.model_name }}</span>
+                <span class="printer-detail">{{ p.filament_type_name }} · {{ p.filament_color_name }}</span>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="printers-empty">No printers available</div>
+        {% endif %}
+        </div>
+    </div>
+
+    {% if result %}
+    <div class="job-info-card" style="grid-column: 1 / -1;">
+        <h3>Job Information</h3>
+        
+        {% if result.get("error") %}
+            <div class="error-message" role="alert">
+                <strong>{% if result.get("error_code") == "WORKFLOW_ERROR_NO_SUITABLE_PRINTER_FOUND" %}Cannot schedule this print{% else %}Error{% endif %}</strong>
+                <p style="margin: 8px 0 0 0; line-height: 1.5;">{{ result["error"] }}</p>
+                {% if result.get("trace_id") %}
+                    <p style="margin-top: 10px; margin-bottom: 0; font-size: 12px; opacity: 0.85;">Reference: {{ result["trace_id"] }}</p>
+                {% endif %}
+                {% if result.get("job_id") %}
+                    <p style="margin-top: 8px; margin-bottom: 0;">Job ID: {{ result["job_id"] }}</p>
+                {% endif %}
+            </div>
+        {% else %}
+            {% if result.get("confirmation_required") %}
+                <div class="confirmation-card {% if result.get('deadline_too_early') or result.get('deadline_adjusted') %}deadline-too-early{% else %}deadline-ok{% endif %}">
+                    <div class="confirmation-timer" id="confirmation-timer"
+                         data-remaining="{{ result.get('confirmation_remaining_s', 300) }}">
+                        <span class="confirmation-timer-label">Time left to confirm</span>
+                        <span class="confirmation-timer-value" id="confirmation-timer-value" aria-live="polite">{% set rem = result.get('confirmation_remaining_s', 300)|int %}{{ rem // 60 }}:{{ '%02d' % (rem % 60) }}</span>
+                    </div>
+                    {% if result.get("use_earliest_deadline") or result.get("deadline_adjust_reason") == "earliest" %}
+                    <h4>Confirmation Required</h4>
+                    {% elif result.get("deadline_adjusted") %}
+                    {% if result.get("deadline_adjust_reason") == "policy" %}
+                    <h4>Deadline adjusted to the minimum lead time</h4>
+                    {% else %}
+                    <h4>Requested deadline is not feasible</h4>
+                    {% endif %}
+                    {% else %}
+                    <h4>Confirmation Required</h4>
+                    {% endif %}
+                    {% if result.get("job_type_label") %}
+                    <div class="job-info-item">
+                        <span class="job-info-label">Job type</span>
+                        <span class="job-info-value">{{ result["job_type_label"] }}</span>
+                    </div>
+                    {% endif %}
+                    <div class="job-info-item">
+                        <span class="job-info-label">Filament type</span>
+                        <span class="job-info-value">{{ result.get("filament_type_name") or "Any" }}</span>
+                    </div>
+                    <div class="job-info-item">
+                        <span class="job-info-label">Filament color</span>
+                        <span class="job-info-value">{{ result.get("filament_color_name") or "Any" }}</span>
+                    </div>
+                    <div class="job-info-item">
+                        <span class="job-info-label">Print length</span>
+                        <span class="job-info-value">{{ result.get("print_length_label") or result.get("print_time") or "—" }}</span>
+                    </div>
+                    <div class="job-info-item">
+                        <span class="job-info-label">Requested deadline</span>
+                        <span class="job-info-value">{{ result.get("requested_deadline_display") or result.get("requested_deadline_formatted") or result.get("deadline_formatted") or result.get("deadline_at") }}</span>
+                    </div>
+                    {% if result.get("printer_model_name") %}
+                    <div class="job-info-item">
+                        <span class="job-info-label">Printer</span>
+                        <span class="job-info-value">{{ result["printer_model_name"] }}</span>
+                    </div>
+                    {% endif %}
+                    {% if result.get("on_site_downgraded") %}
+                    <div class="deadline-warning">
+                        This on-site job cannot finish in today's staffed hours, so it was converted to a Normal job.
+                    </div>
+                    {% endif %}
+                    {% if result.get("use_earliest_deadline") or result.get("deadline_adjust_reason") == "earliest" %}
+                    <p>You asked for the earliest possible deadline.</p>
+                    {% elif result.get("deadline_adjusted") %}
+                    <div class="deadline-warning">
+                        {% if result.get("deadline_adjust_reason") == "policy" %}
+                        Your requested deadline
+                        <strong>{{ result.get("requested_deadline_formatted") or result.get("requested_deadline_at") }}</strong>
+                        was raised to the minimum lead time for this job type.
+                        {% else %}
+                        Your requested deadline
+                        <strong>{{ result.get("requested_deadline_formatted") or result.get("requested_deadline_at") }}</strong>
+                        cannot be met. The earliest possible deadline is shown below. Confirm to keep the job, or cancel.
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <p>This deadline is feasible.</p>
+                    {% endif %}
+                    {% if result.get("use_earliest_deadline") or result.get("deadline_adjust_reason") == "earliest" or result.get("deadline_adjusted") %}
+                    <p><strong>Earliest possible deadline:</strong></p>
+                    <div class="confirmation-time">{{ result.get("earliest_possible_formatted") or result.get("deadline_formatted") or result.get("deadline_at") }}</div>
+                    {% endif %}
+                    {% if result.get("stl_preview_url") or result.get("gcode_preview_url") %}
+                    <div class="preview-grid" id="job-preview-grid"
+                         data-stl-url="{{ result.get('stl_preview_url') or '' }}"
+                         data-gcode-url="{{ result.get('gcode_preview_url') or '' }}"
+                         data-bed-size="{{ result.get('preview_bed_size') or 180 }}">
+                        <div class="preview-panel">
+                            <div class="preview-panel-header">
+                                <h5>STL model</h5>
+                                <span class="preview-filename">{{ result.get("stl_filename") or "" }}</span>
+                            </div>
+                            <div class="preview-canvas"><div id="stl-preview"></div></div>
+                            <div class="preview-status" id="stl-preview-status">Waiting…</div>
+                        </div>
+                        <div class="preview-panel">
+                            <div class="preview-panel-header">
+                                <h5>G-code toolpath</h5>
+                                <span class="preview-filename">{{ result.get("gcode_filename") or "" }}</span>
+                            </div>
+                            <div class="preview-canvas"><div id="gcode-preview"></div></div>
+                            <div class="preview-status" id="gcode-preview-status">Waiting…</div>
+                        </div>
+                    </div>
+                    <p class="preview-hint">G-code shows the sliced position on the bed. The STL uses the model file’s own coordinates, so it may sit elsewhere unless it was exported already placed on the plate.</p>
+                    {% endif %}
+                    <p>{% if result.get("use_earliest_deadline") or result.get("deadline_adjust_reason") == "earliest" %}Do you want to confirm this job?{% elif result.get("deadline_adjusted") %}Do you accept this new deadline?{% else %}Do you want to confirm this job?{% endif %}</p>
+                    <form action="/create-job/confirm" method="post" class="confirmation-buttons" id="confirm-job-form">
+                        <input type="hidden" name="job_id" value="{{ result['job_id'] }}">
+                        <button type="submit" name="decision" value="accept" class="confirmation-btn accept" id="confirm-job-accept">
+                            Yes, Accept
+                        </button>
+                        <button type="submit" name="decision" value="reject" class="confirmation-btn reject" id="confirm-job-reject">
+                            No, Cancel
+                        </button>
+                    </form>
+                </div>
+            {% elif result.get("status") %}
+                <div class="status-card {% if result.get('status_variant') == 'success' or result['status'] == 'queued' %}queued{% elif result['status'] == 'cancelled_by_user' %}cancelled{% else %}other{% endif %}">
+                    <h4>{{ result.get("status_message") or ("Job Status: " ~ result["status"]) }}</h4>
+                    {% if result.get("status") == "queued" or result.get("status") == "job sent to localapi" %}
+                        {% if result.get("user_email") %}
+                        <div class="job-info-item">
+                            <span class="job-info-label">Your email</span>
+                            <span class="job-info-value">{{ result["user_email"] }}</span>
+                        </div>
+                        {% endif %}
+                        {% if result.get("printer_model_name") %}
+                        <div class="job-info-item">
+                            <span class="job-info-label">Printer</span>
+                            <span class="job-info-value">{{ result["printer_model_name"] }}</span>
+                        </div>
+                        {% endif %}
+                        {% if result.get("filament_type_name") or result.get("filament_color_name") %}
+                        <div class="job-info-item">
+                            <span class="job-info-label">Filament</span>
+                            <span class="job-info-value">{{ (result.get("filament_type_name") or "") }} {{ (result.get("filament_color_name") or "") }}</span>
+                        </div>
+                        {% endif %}
+                        {% if result.get("pickable_at_formatted") %}
+                        <div class="job-info-item">
+                            <span class="job-info-label">Pickable at</span>
+                            <span class="job-info-value">{{ result["pickable_at_formatted"] }}</span>
+                        </div>
+                        {% endif %}
+                        {% if result.get("gcode_download_url") %}
+                        <div class="job-info-item">
+                            <span class="job-info-label">G-code file</span>
+                            <span class="job-info-value">
+                                <a href="{{ result['gcode_download_url'] }}" class="gcode-download-link" download>{{ result.get('gcode_filename') or 'Download .gcode' }}</a>
+                            </span>
+                        </div>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<script id="filament-options-data" type="application/json">{{ (filament_options or {}) | tojson }}</script>
+<script>
+    // Intercept upload form submit: show loading overlay, submit via fetch, replace page with response
+    document.addEventListener('DOMContentLoaded', function() {
+        const uploadForm = document.getElementById('upload-form');
+        const loadingOverlay = document.getElementById('upload-loading-overlay');
+
+        if (uploadForm && loadingOverlay) {
+            uploadForm.addEventListener('submit', async function(e) {
+                if (uploadForm.dataset.canUpload !== "1") {
+                    e.preventDefault();
+                    alert('No printers are currently available. Upload is disabled.');
+                    return;
+                }
+                e.preventDefault();
+
+                const formData = new FormData(uploadForm);
+                const earliestBox = document.getElementById('use_earliest_deadline');
+                if (earliestBox && earliestBox.checked) {
+                    formData.delete('deadline');
+                    formData.set('use_earliest_deadline', '1');
+                }
+                loadingOverlay.classList.add('active');
+                loadingOverlay.setAttribute('aria-hidden', 'false');
+
+                try {
+                    const resp = await fetch(uploadForm.action, {
+                        method: 'POST',
+                        body: formData,
+                        credentials: 'same-origin',
+                    });
+                    const html = await resp.text();
+                    document.open();
+                    document.write(html);
+                    document.close();
+                } catch (err) {
+                    loadingOverlay.classList.remove('active');
+                    loadingOverlay.setAttribute('aria-hidden', 'true');
+                    alert('Upload failed. Please try again.');
+                }
+            });
+        }
+
+        const confirmTimer = document.getElementById('confirmation-timer');
+        const confirmForm = document.getElementById('confirm-job-form');
+        const confirmReject = document.getElementById('confirm-job-reject');
+        const confirmAccept = document.getElementById('confirm-job-accept');
+        const confirmTimerValue = document.getElementById('confirmation-timer-value');
+        if (confirmTimer && confirmForm && confirmReject && confirmTimerValue) {
+            const formatTime = (total) => {
+                const safe = Math.max(0, total);
+                const minutes = Math.floor(safe / 60);
+                const seconds = safe % 60;
+                return `${minutes}:${String(seconds).padStart(2, '0')}`;
+            };
+            let remaining = parseInt(confirmTimer.dataset.remaining || '300', 10);
+            if (Number.isNaN(remaining)) {
+                remaining = 300;
+            }
+            const startedAt = Date.now();
+            const initialRemaining = remaining;
+            let cancelled = false;
+            confirmForm.addEventListener('submit', function() {
+                cancelled = true;
+            });
+            const cancelExpiredJob = () => {
+                if (cancelled) {
+                    return;
+                }
+                cancelled = true;
+                confirmTimerValue.textContent = '0:00';
+                if (confirmAccept) {
+                    confirmAccept.disabled = true;
+                }
+                if (typeof confirmForm.requestSubmit === 'function') {
+                    confirmForm.requestSubmit(confirmReject);
+                } else {
+                    confirmReject.click();
+                }
+            };
+            const tick = () => {
+                const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+                const left = Math.max(0, initialRemaining - elapsed);
+                confirmTimerValue.textContent = formatTime(left);
+                if (left <= 0) {
+                    cancelExpiredJob();
+                    return;
+                }
+                window.setTimeout(tick, 250);
+            };
+            tick();
+        }
+
+        const jobTypeSelect = document.getElementById('job_type');
+        const deadlineInput = document.getElementById('deadline');
+        const useEarliest = document.getElementById('use_earliest_deadline');
+        if (jobTypeSelect && deadlineInput && !deadlineInput.disabled) {
+            const pad = (n) => String(n).padStart(2, '0');
+            const toLocalValue = (dt) => (
+                `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`
+            );
+            const defaultDeadline = (type) => {
+                const now = new Date();
+                now.setSeconds(0, 0);
+                if (type === 'on_site') {
+                    const soon = new Date(now.getTime() + 30 * 60 * 1000);
+                    const close = new Date(now);
+                    close.setHours(17, 0, 0, 0);
+                    return soon < close ? soon : close;
+                }
+                return null;
+            };
+            let userEditedDeadline = Boolean(deadlineInput.value);
+            deadlineInput.addEventListener('input', () => { userEditedDeadline = true; });
+            const deadlineHint = document.getElementById('deadline-hint');
+            const applyEarliestMode = () => {
+                const earliest = Boolean(useEarliest && useEarliest.checked);
+                deadlineInput.disabled = earliest;
+                deadlineInput.required = !earliest;
+                if (earliest) {
+                    deadlineInput.value = '';
+                }
+                if (deadlineHint) {
+                    deadlineHint.textContent = earliest
+                        ? 'The farm will use the earliest time it can finish this job as the deadline.'
+                        : 'Required, or check the box to take the earliest time the farm can finish.';
+                }
+            };
+            const applyDefault = () => {
+                if (useEarliest && useEarliest.checked) return;
+                if (userEditedDeadline && deadlineInput.value) return;
+                const next = defaultDeadline(jobTypeSelect.value);
+                deadlineInput.value = next ? toLocalValue(next) : '';
+            };
+            if (useEarliest) {
+                useEarliest.addEventListener('change', () => {
+                    applyEarliestMode();
+                    if (!useEarliest.checked) {
+                        userEditedDeadline = false;
+                        applyDefault();
+                    }
+                });
+                applyEarliestMode();
+            }
+            jobTypeSelect.addEventListener('change', () => {
+                userEditedDeadline = false;
+                applyDefault();
+            });
+            applyDefault();
+        }
+    });
+
+    // Keep type/color selectors constrained to available spool combinations.
+    document.addEventListener('DOMContentLoaded', function() {
+        const filamentTypeSelect = document.getElementById('filament_type');
+        const colorSelect = document.getElementById('filament_color');
+        const optionsDataElement = document.getElementById("filament-options-data");
+        let optionsData = {};
+        if (optionsDataElement && optionsDataElement.textContent) {
+            try {
+                optionsData = JSON.parse(optionsDataElement.textContent);
+            } catch (e) {
+                optionsData = {};
+            }
+        }
+        const ANY = "__any__";
+
+        function sorted(arr) {
+            return [...arr].sort((a, b) => a.localeCompare(b));
+        }
+
+        function replaceOptions(selectEl, values, anyLabel, preferredValue) {
+            const oldValue = preferredValue || selectEl.value || ANY;
+            selectEl.innerHTML = "";
+
+            const anyOption = document.createElement("option");
+            anyOption.value = ANY;
+            anyOption.textContent = anyLabel;
+            selectEl.appendChild(anyOption);
+
+            values.forEach((val) => {
+                const option = document.createElement("option");
+                option.value = val;
+                option.textContent = val;
+                selectEl.appendChild(option);
+            });
+
+            const allowed = new Set([ANY, ...values]);
+            selectEl.value = allowed.has(oldValue) ? oldValue : ANY;
+            selectEl.disabled = values.length === 0;
+        }
+
+        function syncSelectors(changed) {
+            let selectedType = filamentTypeSelect.value || ANY;
+            let selectedColor = colorSelect.value || ANY;
+
+            const allowedTypes = selectedColor === ANY
+                ? (optionsData.types || [])
+                : ((optionsData.color_to_types && optionsData.color_to_types[selectedColor]) || []);
+            const allowedColors = selectedType === ANY
+                ? (optionsData.colors || [])
+                : ((optionsData.type_to_colors && optionsData.type_to_colors[selectedType]) || []);
+
+            replaceOptions(filamentTypeSelect, sorted(allowedTypes), "Any material type", selectedType);
+            replaceOptions(colorSelect, sorted(allowedColors), "Any color", selectedColor);
+
+            selectedType = filamentTypeSelect.value || ANY;
+            selectedColor = colorSelect.value || ANY;
+
+            if (selectedType !== ANY && selectedColor !== ANY) {
+                const validForType = (optionsData.type_to_colors && optionsData.type_to_colors[selectedType]) || [];
+                if (!validForType.includes(selectedColor)) {
+                    if (changed === "type") {
+                        colorSelect.value = ANY;
+                    } else {
+                        filamentTypeSelect.value = ANY;
+                    }
+                }
+            }
+        }
+
+        if (filamentTypeSelect && colorSelect) {
+            syncSelectors("type");
+            filamentTypeSelect.addEventListener("change", () => syncSelectors("type"));
+            colorSelect.addEventListener("change", () => syncSelectors("color"));
+        }
+    });
+</script>
+{% if result and result.get("confirmation_required") and (result.get("stl_preview_url") or result.get("gcode_preview_url")) %}
+<script type="module">
+    import { createModelPreview } from "{{ request.url_for('static', path='js/model_preview.js') }}";
+
+    const grid = document.getElementById("job-preview-grid");
+    if (grid) {
+        const bedSize = parseInt(grid.dataset.bedSize || "180", 10);
+        const stlUrl = grid.dataset.stlUrl;
+        const gcodeUrl = grid.dataset.gcodeUrl;
+        const stlContainer = document.getElementById("stl-preview");
+        const gcodeContainer = document.getElementById("gcode-preview");
+        if (stlContainer && stlUrl) {
+            const stlPreview = createModelPreview(stlContainer, {
+                statusEl: document.getElementById("stl-preview-status"),
+                bedSize,
+                shiftPositive: false,
+            });
+            stlPreview.loadFromUrl(stlUrl, "stl");
+        }
+        if (gcodeContainer && gcodeUrl) {
+            const gcodePreview = createModelPreview(gcodeContainer, {
+                statusEl: document.getElementById("gcode-preview-status"),
+                bedSize,
+                shiftPositive: false,
+            });
+            gcodePreview.loadFromUrl(gcodeUrl, "gcode");
+        }
+    }
+</script>
+{% endif %}
+{% endblock %}

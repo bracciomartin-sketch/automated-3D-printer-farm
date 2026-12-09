@@ -1,0 +1,14 @@
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Runtime data (not source code)
+*.db
+*.db-wal
+*.db-shm
+uploads/*
+!uploads/.gitkeep
+
+# PrusaSlicer AppImage (large binary, download separately)
+prusaslicer/appimage/*
+!prusaslicer/appimage/.gitkeep
