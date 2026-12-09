@@ -1,0 +1,11 @@
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Editor lock/swap files
+*.swp
+
+# Runtime logs
+logs/*.log
+api_local/logs/*
+!api_local/logs/.gitkeep
